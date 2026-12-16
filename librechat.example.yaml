@@ -1545,6 +1545,17 @@ endpoints:
   #     #     deploymentName: claude-3-5-haiku@20241022  # Override for this model
 
   custom:
+    # DeepSeek official OpenAI-compatible endpoint
+    - name: 'DeepSeek'
+      apiKey: '${DEEPSEEK_API_KEY}'
+      baseURL: '${DEEPSEEK_BASE_URL:https://api.deepseek.com/v1}'
+      models:
+        default: ['deepseek-chat', 'deepseek-reasoner']
+        fetch: false
+      titleConvo: true
+      titleModel: 'deepseek-chat'
+      modelDisplayLabel: 'DeepSeek'
+
     # xAI: Grok 4.7 uses the existing OpenAI-compatible chat and agent paths.
     # https://docs.x.ai/developers/grok-4-7
     # Set XAI_API_KEY in your environment. No separate SpaceXAI provider is needed.
