@@ -1,0 +1,58 @@
+import base64
+import io
+import unittest
+
+from docx import Document
+from openpyxl import Workbook
+from pypdf import PdfReader
+from cv_workspace import extract, render
+
+
+def read(kind, data):
+    return extract(kind, base64.b64encode(data))
+
+
+class WorkspaceTest(unittest.TestCase):
+    def setUp(self):
+        self.job = dict(approved=True, page='A4', accent='174655', size=11,
+                        text='# Éva Example\nExperience\n' + '- Review KYC & R<D>\n'*90 +
+                        'Service\tUnits\nAudit\t42\nLast line')
+
+    def test_pdf(self):
+        data = render(dict(self.job, format='pdf'))
+        pages = PdfReader(io.BytesIO(data)).pages
+        self.assertGreater(len(pages), 1)
+        for n, page in enumerate(pages, 1):
+            self.assertAlmostEqual(float(page.mediabox.width), 595.28, places=1)
+            self.assertIn(str(n), page.extract_text().splitlines())
+        text = read('pdf', data)
+        self.assertEqual(text.count('KYC & R<D>'), 90)
+        self.assertIn('Éva Example', text)
+        self.assertIn('Last line', text)
+
+    def test_word(self):
+        data = render(dict(self.job, format='docx', page='Letter'))
+        doc = Document(io.BytesIO(data))
+        self.assertAlmostEqual(doc.sections[0].page_width.inches, 8.5)
+        self.assertIn('PAGE', doc.sections[0].footer._element.xml)
+        self.assertIn('Audit\t42\nLast line', read('docx', data))
+
+    def test_spreadsheets(self):
+        book = Workbook()
+        book.active.append(['KYC', 0])
+        buf = io.BytesIO()
+        book.save(buf)
+        self.assertIn('KYC\t0', read('xlsx', buf.getvalue()))
+        self.assertEqual(read('csv', b'"one,two",3'), 'one,two\t3')
+        self.assertEqual(read('txt', b'skills'), 'skills')
+
+    def test_invalid(self):
+        with self.assertRaises(ValueError):
+            render(dict(self.job, approved=False, format='pdf'))
+        for kind, data in [('txt', b'\x00'), ('txt', b'a'*60001), ('pdf', b'not pdf'), ('../txt', b'a')]:
+            with self.assertRaises(ValueError):
+                read(kind, data)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,29 @@
+services:
+  api:
+    build: .
+    image: librechat-cv:local
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${PORT:-3080}:${PORT:-3080}'
+    env_file: ${CV_ENV_FILE:-.env}
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/LibreChat
+      CONFIG_PATH: /app/config/pirouter.yaml
+      CV_ENABLE_PYTHON: 'false'
+      SEARCH: 'false'
+      SCHEDULES_SINGLE_PROCESS: 'true'
+    depends_on: [mongodb]
+    volumes:
+      - uploads:/app/uploads
+      - images:/app/client/public/images
+      - data:/app/data
+  mongodb:
+    image: mongo:8.0.20
+    restart: unless-stopped
+    volumes:
+      - db:/data/db
+volumes:
+  uploads:
+  images:
+  data:
+  db:

@@ -1,0 +1,41 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# CV and documents in LibreChat
+
+Open **CV** in the chat header. Upload a text PDF, DOCX, UTF-8 TXT/CSV or XLSX (2 MiB, 60,000 characters) or paste a draft. Extraction is local to the API, with no RAG server, model, OCR or external storage required. Scanned PDFs need OCR first. Check the source, especially reading order, dates, table cells and cached spreadsheet values. Imports flatten formatting; images, embedded objects, macros and spreadsheet formulas are not preserved. Replace starts a new document and clears previous versions.
+
+Paste target requirements and run the local ATS check. Coverage is the percentage of distinct job tokens found in the draft after filtering common words. It does not measure hiring probability, synonyms, chronology or layout fidelity. Check the missing terms against evidence. Each of 30 skills has an expandable instruction, input, example, result and validation rule. Existing deployment skills in `skill/` remain available to agents separately.
+
+Select Astra or Sol explicitly for one request, or Astra → Sol for a draft and an independent check against original evidence. Sending transmits the original, draft and job to PiRouter. No suggestion is applied automatically. Verify dates, titles, employers, qualifications, numbers and claims; answer open questions yourself. A model can still make mistakes. Save snapshots before changing direction. The last ten snapshots live only in this mounted chat view; navigation or refresh can discard them. Downloads stay on your device. The workspace does not add raw files or drafts to chat history.
+
+Use `# ` for a heading, `- ` for a bullet and tabs for table cells (up to ten columns and 300 characters per cell). For example, paste invoice lines from a spreadsheet, add a title and payment terms, choose Letter or A4 and approve. The same free text editor supports applications, cover letters, resignation and explanation letters, emails, reports, proposals and certificates. Templates change the accent and type size in a shared single-column layout. These are not accounting or certification systems. Approve after checking the facts. Create PDF for preview or download, or create editable DOCX. Edits require fresh approval. PDF uses DejaVu Sans; review language-specific glyphs and complex scripts before sending. Use the original CLI generator for its structured JSON contract.
+
+## Local operation
+
+Use an existing computer with Node and npm from the root manifests, MongoDB, Linux, Python 3.12+ and DejaVu fonts. Install with `npm ci`, `python3 -m venv .venv`, `.venv/bin/pip install -r requirements-cv.txt` and `npm run frontend`. Use a private `.env` based on `.env.example`, set `MONGO_URI`, `HOST`, `PORT`, both domain URLs and unique high-entropy `JWT_SECRET`, `JWT_REFRESH_SECRET`, `CREDS_KEY` (32 random bytes hex) and `CREDS_IV` (16 random bytes hex). Set `CV_PYTHON` and `CONFIG_PATH` to absolute paths for `.venv/bin/python` and `config/pirouter.yaml`. Start with `npm run backend`. Set `SCHEDULES_SINGLE_PROCESS=true` only for one API replica. Disable open registration after creating your account.
+
+Alternatively, with a private `.env` and Docker Compose, run `docker compose -f docker-compose.cv.yml up --build -d` and access localhost on the configured port. The local profile builds this checkout and uses named volumes for MongoDB, ordinary uploads, images and app data. Back those up and preserve encryption keys. It binds loopback, leaves the Python interpreter off and needs no RAG or search service for workspace imports. To use an existing custom YAML, merge the PiRouter custom endpoint into that file instead of replacing other providers. Rebuild after code changes.
+
+## PiRouter
+
+Set `PIROUTER_API_KEY` only in the backend secret environment. Both entries use the [chat completions route](https://pirouter.ai/docs) with bearer auth. The [public catalog](https://api.pirouter.ai/v1/models) lists `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol`, with stream, tools and response_format. Catalog support does not verify account access. No native file upload, image, reasoning effort or other special capability is required by this workflow. Workspace suggestions use nonstreaming completions; ordinary chat uses LibreChat streaming. No model is ranked as preferred for CVs.
+
+`node scripts/check-pirouter.mjs` checks the public listings. Only with authorized inference credit, `node scripts/check-pirouter.mjs --live` submits synthetic reasoning, SSE, JSON, function selection, long document and repeated CV prompts to both models. Compare the returned bullets for unsupported claims, clarity and consistency; lengths and elapsed time alone cannot rank writing quality. The check does not execute suggested tools. Both requested catalog entries have nonzero token pricing; no-key mode supports local document work only. On a shared deployment a server key funds every authenticated user with access to this panel; use a private instance.
+
+## Optional isolated Python
+
+LibreChat's native Agent Code API uses its own session, file and sandbox services (`LIBRECHAT_CODE_BASEURL`, `LIBRECHAT_CODE_API_KEY`); do not point it at the document route. This workspace offers a separate local Python action for trusted signed-in users. On a dedicated Linux host with the API running directly and access to a preferably rootless Docker daemon, build `docker build -f scripts/Dockerfile.interpreter -t librechat-cv-python:local .` and set `CV_ENABLE_PYTHON=true`. Never mount the Docker socket into the web container. Never invoke `cv_interpreter.py` directly on the host. The only data passed to a new job is the draft as `text` and the submitted code. No automatic execution of AI output. The container has no network or host mounts, a read-only root, bounded temporary storage, process, CPU, address space and output limits and a 15-second deadline. Container isolation shares a kernel; use a dedicated VM for untrusted tenants.
+
+Use `print()` for text to review and export. CSV/XLSX rows are tab separated after import. To make a downloadable chart:
+
+```python
+import matplotlib.pyplot as plt
+plt.bar(['Lines', 'Words'], [len(text.splitlines()), len(text.split())])
+plt.savefig('chart.png')
+```
+
+## Cost and checks
+
+The practical no-subscription option is one existing computer with local MongoDB, local files, a running Docker daemon for optional jobs and a trusted private connection. Availability depends on power, backups and uptime. For iPhone access use an existing HTTPS reverse proxy or a private network with trusted TLS, matching domain settings and secure cookies. No public HTTPS endpoint is provisioned here. GitHub Codespaces is a development environment. [Render free web services](https://render.com/docs/free) sleep after inactivity and have ephemeral storage. [Atlas free clusters](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) have storage and operational limits and do not host uploads or sandbox jobs. Neither provides this entire always-on stack for free. Keep usage-based services disabled without explicit budget.
+
+Run `npm run test:cv` with the Python environment activated and `node --test scripts/test-cv-api.cjs` after building packages. These checks use synthetic fixtures, not a live provider.

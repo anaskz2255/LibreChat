@@ -15,6 +15,9 @@ ENV SCARF_ANALYTICS=false
 # Add `uv` for extended MCP support
 COPY --from=ghcr.io/astral-sh/uv:0.9.5-python3.12-alpine /usr/local/bin/uv /usr/local/bin/uvx /bin/
 RUN uv --version
+COPY requirements-cv.txt /tmp/requirements-cv.txt
+RUN apk add --no-cache font-dejavu && uv venv /opt/cv && uv pip install --python /opt/cv/bin/python -r /tmp/requirements-cv.txt
+ENV CV_PYTHON=/opt/cv/bin/python
 
 # Set configurable max-old-space-size with default
 ARG NODE_MAX_OLD_SPACE_SIZE=6144

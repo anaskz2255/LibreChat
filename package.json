@@ -29,7 +29,7 @@
     "update:sudo": "node config/update.js --sudo",
     "update:deployed": "node config/deployed-update.js",
     "rebase:deployed": "node config/deployed-update.js --rebase",
-    "test:cv": "node scripts/test-cv-skills.js && python3 scripts/test_cv_documents.py && python3 scripts/test_cv_workflow.py",
+    "test:cv": "node scripts/test-cv-skills.js && python3 scripts/test_cv_documents.py && python3 scripts/test_cv_workflow.py && python3 scripts/test_cv_workspace.py",
     "start:deployed": "docker compose -f ./deploy-compose.yml up -d || docker-compose -f ./deploy-compose.yml up -d",
     "stop:deployed": "docker compose -f ./deploy-compose.yml down || docker-compose -f ./deploy-compose.yml down",
     "create-user": "node config/create-user.js",

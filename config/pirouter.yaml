@@ -1,0 +1,13 @@
+version: 1.3.19
+cache: true
+endpoints:
+  custom:
+    - name: PiRouter
+      apiKey: '${PIROUTER_API_KEY}'
+      baseURL: https://api.pirouter.ai/v1
+      models:
+        default: [openai/gpt-6.2-astra, openai/gpt-6.2-sol]
+        fetch: false
+      titleConvo: false
+      modelDisplayLabel: PiRouter
+      dropParams: [frequency_penalty, presence_penalty, temperature, top_p, stop]
