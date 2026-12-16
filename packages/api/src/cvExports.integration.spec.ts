@@ -1,0 +1,102 @@
+import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { FileContext, FileSources } from 'librechat-data-provider';
+import { createMethods, createModels } from '@librechat/data-schemas';
+import type { Request } from 'express';
+import { createCVExportPublisher } from './cvExports';
+
+let server: MongoMemoryServer;
+let models: ReturnType<typeof createModels>;
+let db: ReturnType<typeof createMethods>;
+const user = new mongoose.Types.ObjectId().toString();
+const other = new mongoose.Types.ObjectId().toString();
+const req = { config: { fileStrategy: FileSources.local } } as unknown as Request;
+const saveBuffer = jest.fn(async ({ fileName }: { fileName: string }) => '/uploads/' + fileName);
+const deleteFile = jest.fn(async () => {});
+const render = jest.fn(async () => Buffer.from('%PDF-fixture'));
+
+beforeAll(async () => {
+  server = await MongoMemoryServer.create();
+  await mongoose.connect(server.getUri());
+  models = createModels(mongoose);
+  db = createMethods(mongoose);
+});
+afterAll(async () => {
+  await mongoose.disconnect();
+  await server?.stop();
+});
+beforeEach(() => jest.clearAllMocks());
+
+function publisher() {
+  return createCVExportPublisher({
+    db,
+    getFileStrategy: () => FileSources.local,
+    getStrategyFunctions: () => ({ saveBuffer, deleteFile }),
+  });
+}
+
+async function seed(isTemporary = false) {
+  const target = { conversationId: randomUUID(), messageId: randomUUID() };
+  await models.Conversation.create({
+    ...target,
+    user,
+    isTemporary,
+    endpoint: 'openAI',
+    title: 'CV fixture',
+  });
+  await models.Message.create({
+    ...target,
+    user,
+    isTemporary,
+    text: 'Original assistant reply',
+    parentMessageId: '00000000-0000-0000-0000-000000000000',
+    sender: 'Assistant',
+    isCreatedByUser: false,
+  });
+  return target;
+}
+
+it('appends PDF and DOCX records to the same reply without replacing the transcript', async () => {
+  const target = await seed();
+  const publish = publisher();
+  const pdf = await publish(req, user, target, 'pdf', render);
+  const docx = await publish(req, user, target, 'docx', render);
+  expect(saveBuffer).toHaveBeenCalledTimes(2);
+  const message = await models.Message.findOne(target).lean();
+  expect(message?.text).toBe('Original assistant reply');
+  expect(message?.attachments).toEqual([
+    expect.objectContaining({
+      file_id: (pdf as { file_id: string }).file_id,
+      context: FileContext.cv_export,
+      filename: 'document.pdf',
+    }),
+    expect.objectContaining({
+      file_id: (docx as { file_id: string }).file_id,
+      context: FileContext.cv_export,
+      filename: 'document.docx',
+    }),
+  ]);
+  const files = await models.File.find({ conversationId: target.conversationId }).lean();
+  expect(files).toHaveLength(2);
+  expect(files.every((file) => String(file.user) === user && file.expiredAt == null)).toBe(true);
+});
+
+it('rejects foreign, temporary, and wrong-conversation targets before generating or storing', async () => {
+  const target = await seed();
+  const temporary = await seed(true);
+  const publish = publisher();
+  expect(await publish(req, other, target, 'pdf', render)).toBeNull();
+  expect(await publish(req, user, temporary, 'pdf', render)).toBeNull();
+  expect(
+    await publish(
+      req,
+      user,
+      { ...target, conversationId: temporary.conversationId },
+      'pdf',
+      render,
+    ),
+  ).toBeNull();
+  expect(render).not.toHaveBeenCalled();
+  expect(saveBuffer).not.toHaveBeenCalled();
+});

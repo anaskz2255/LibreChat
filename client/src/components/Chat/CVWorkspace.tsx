@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { disabledInkClasses } from '@librechat/client';
 import { apiBaseUrl, request } from 'librechat-data-provider';
+import type { TAttachment } from 'librechat-data-provider';
 import { useLocalize } from '~/hooks';
 
 type Catalog = {
@@ -30,7 +31,15 @@ const button = `min-h-11 rounded-lg border border-border-medium px-3 font-medium
 const primary = `${button} bg-surface-submit text-text-on-status hover:bg-surface-submit-hover`;
 const blank = { text: '', page: 'A4', template: 'Premium ATS' };
 
-export default function CVWorkspace() {
+type ExportTarget = { conversationId: string; messageId: string };
+
+export default function CVWorkspace({
+  target,
+  onAttached,
+}: {
+  target?: ExportTarget;
+  onAttached?: (target: ExportTarget, attachment: TAttachment) => void;
+}) {
   const t = useLocalize();
   const modal = useRef<HTMLDialogElement>(null);
   const [catalog, setCatalog] = useState<Catalog>();
@@ -41,6 +50,8 @@ export default function CVWorkspace() {
   const [model, setModel] = useState('');
   const [skill, setSkill] = useState(0);
   const [approved, setApproved] = useState(false);
+  const [saveToChat, setSaveToChat] = useState(true);
+  const [attached, setAttached] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [report, setReport] = useState<Report>();
@@ -77,6 +88,7 @@ export default function CVWorkspace() {
   }
   async function perform(task: () => Promise<void>, failure: string) {
     setError('');
+    setAttached(false);
     setBusy(true);
     try {
       await task();
@@ -142,19 +154,35 @@ export default function CVWorkspace() {
     );
   }
   function generate(format: string) {
+    const destination = saveToChat ? target : undefined;
     setFile(undefined);
-    void perform(async () => {
-      const response = await request.authenticatedFetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...draft, action: 'export', format, approved }),
-      });
-      if (!response.ok) {
-        throw new Error();
-      }
-      const blob = await response.blob();
-      setFile({ url: URL.createObjectURL(blob), name: `document.${format}` });
-    }, t('com_cv_export_error'));
+    void perform(
+      async () => {
+        const response = await request.authenticatedFetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...draft,
+            action: 'export',
+            format,
+            approved,
+            target: destination,
+          }),
+        });
+        if (!response.ok) {
+          throw new Error();
+        }
+        if (destination) {
+          const { attachment } = (await response.json()) as { attachment: TAttachment };
+          onAttached?.(destination, attachment);
+          setAttached(true);
+          return;
+        }
+        const blob = await response.blob();
+        setFile({ url: URL.createObjectURL(blob), name: `document.${format}` });
+      },
+      t(destination ? 'com_cv_attach_error' : 'com_cv_export_error'),
+    );
   }
   function renderDialog() {
     return (
@@ -412,6 +440,18 @@ export default function CVWorkspace() {
             />
             {t('com_cv_approve')}
           </label>
+          {target ? (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={saveToChat}
+                onChange={(e) => setSaveToChat(e.target.checked)}
+              />
+              {t('com_cv_attach')}
+            </label>
+          ) : (
+            <p>{t('com_cv_attach_unavailable')}</p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             {['pdf', 'docx'].map((ext) => (
               <button
@@ -424,6 +464,11 @@ export default function CVWorkspace() {
               </button>
             ))}
           </div>
+          {(busy || error || attached) && (
+            <p role="status" className="bg-surface-secondary rounded-lg p-3">
+              {busy ? t('com_cv_busy') : error || t('com_cv_attached')}
+            </p>
+          )}
           {file && (
             <div className="flex flex-wrap justify-between gap-3">
               <a className="underline" download={file.name} href={file.url}>
@@ -437,11 +482,6 @@ export default function CVWorkspace() {
             </div>
           )}
         </fieldset>
-        {(busy || error) && (
-          <p role="status" className="bg-surface-secondary sticky bottom-0 p-3">
-            {busy ? t('com_cv_busy') : error}
-          </p>
-        )}
       </dialog>
     );
   }

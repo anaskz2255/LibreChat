@@ -1,4 +1,8 @@
 {
+  "com_cv_attach": "Attach to the latest reply in this chat",
+  "com_cv_attach_unavailable": "To save an attachment, open a saved chat with a completed reply. You can download directly here.",
+  "com_cv_attach_error": "Could not save to this reply. Reopen the workspace or turn off chat attachment to download directly.",
+  "com_cv_attached": "Saved to the reply. Close this panel to access the attachment.",
   "com_cv_astra": "GPT 6.2 Astra",
   "com_cv_sol": "GPT 6.2 Sol",
   "com_cv_both": "Astra → Sol",

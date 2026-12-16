@@ -8,7 +8,15 @@ Paste target requirements and run the local ATS check. Coverage is the percentag
 
 Select Astra or Sol explicitly for one request, or Astra → Sol for a draft and an independent check against original evidence. Sending transmits the original, draft and job to PiRouter. No suggestion is applied automatically. Verify dates, titles, employers, qualifications, numbers and claims; answer open questions yourself. A model can still make mistakes. Save snapshots before changing direction. The last ten snapshots live only in this mounted chat view; navigation or refresh can discard them. Downloads stay on your device. The workspace does not add raw files or drafts to chat history.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3fd0fc94d3c6847d016b507f1cec418ae7ac4fe6af9a36beea96029046de8082 -->
+
 Use `# ` for a heading, `- ` for a bullet and tabs for table cells (up to ten columns and 300 characters per cell). For example, paste invoice lines from a spreadsheet, add a title and payment terms, choose Letter or A4 and approve. The same free text editor supports applications, cover letters, resignation and explanation letters, emails, reports, proposals and certificates. Templates change the accent and type size in a shared single-column layout. These are not accounting or certification systems. Approve after checking the facts. Create PDF for preview or download, or create editable DOCX. Edits require fresh approval. PDF uses DejaVu Sans; review language-specific glyphs and complex scripts before sending. Use the original CLI generator for its structured JSON contract.
+
+In a saved, non-temporary chat with a completed assistant reply, leave **Attach to the latest reply in this chat** checked to save the approved PDF or DOCX as a standard LibreChat file. Close the CV panel, open the attachment chip under that reply, and use **Download**. The file stays available after reload subject to conversation retention and storage. Treat it like any other file in that conversation when sharing it. Uncheck the option for a direct download or PDF preview. New chats and temporary chats have direct downloads only. Drafts and uploaded source bytes are not saved by this flow.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Local operation
 
@@ -20,7 +28,13 @@ Alternatively, with a private `.env` and Docker Compose, run `docker compose -f 
 
 Set `PIROUTER_API_KEY` only in the backend secret environment. Both entries use the [chat completions route](https://pirouter.ai/docs) with bearer auth. The [public catalog](https://api.pirouter.ai/v1/models) lists `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol`, with stream, tools and response_format. Catalog support does not verify account access. No native file upload, image, reasoning effort or other special capability is required by this workflow. Workspace suggestions use nonstreaming completions; ordinary chat uses LibreChat streaming. No model is ranked as preferred for CVs.
 
-`node scripts/check-pirouter.mjs` checks the public listings. Only with authorized inference credit, `node scripts/check-pirouter.mjs --live` submits synthetic reasoning, SSE, JSON, function selection, long document and repeated CV prompts to both models. Compare the returned bullets for unsupported claims, clarity and consistency; lengths and elapsed time alone cannot rank writing quality. The check does not execute suggested tools. Both requested catalog entries have nonzero token pricing; no-key mode supports local document work only. On a shared deployment a server key funds every authenticated user with access to this panel; use a private instance.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:941e7e46c7415eee766566e89e85fc4e39daf437eaf3c37919bfaa5d834655ba -->
+
+`node scripts/check-pirouter.mjs` checks the public listings without using a key. With `PIROUTER_API_KEY` already loaded through a private environment and authorized inference credit, run `node scripts/check-pirouter.mjs --live` for bounded authentication and streaming checks on both IDs. The diagnostic tests rejection using a synthetic invalid key, then uses your key for the two streaming requests. It prints no keys, headers, response bodies or generated text. `--compare` adds synthetic reasoning, JSON, tool selection, long-document and CV calls and reports only timing, length and validation results; manual CV quality comparisons still need human review. Both requested entries have nonzero token pricing; no-key mode supports local document work only. A server key can fund requests from authenticated users with access to this panel.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Optional isolated Python
 

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import type { RequestHandler } from 'express';
+import type { CVExportPublisher } from './cvExports';
 import { cvSkills } from './cvSkills';
 
 const templates = {
@@ -29,6 +30,7 @@ const schema = z.discriminatedUnion('action', [
     action: z.literal('export'),
     text,
     approved: z.literal(true),
+    target: z.object({ conversationId: z.uuid(), messageId: z.uuid() }).optional(),
     format: z.enum(['pdf', 'docx']),
     page: z.enum(['A4', 'Letter']),
     template: z.enum(templatesKeys()),
@@ -185,7 +187,7 @@ export const cvCatalog: RequestHandler = (_req, res) => {
     ai: Boolean(process.env.PIROUTER_API_KEY),
   });
 };
-export function cvHandler(root: string): RequestHandler {
+export function cvHandler(root: string, publish?: CVExportPublisher): RequestHandler {
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const user =
@@ -249,8 +251,17 @@ export function cvHandler(root: string): RequestHandler {
         return;
       }
       const [accent, size] = templates[input.template];
-      const buffer = await worker({ ...input, accent, size });
-      res.attachment(`document.${input.format}`).send(buffer);
+      const generate = () => worker({ ...input, accent, size });
+      if (input.target) {
+        const attachment = await publish?.(req, user, input.target, input.format, generate);
+        if (!attachment) {
+          res.sendStatus(404);
+          return;
+        }
+        res.json({ attachment });
+        return;
+      }
+      res.attachment(`document.${input.format}`).send(await generate());
     } catch {
       res.sendStatus(input.action === 'assist' ? 502 : 422);
     } finally {

@@ -58,10 +58,25 @@ function Header({
   const isNewChat = routeConversationId == null || routeConversationId === Constants.NEW_CONVO;
   /** The context conversation can still be the previous chat for a render, so it counts only
    *  once it is the routed one. Only a code conversation can have a pull request. */
-  const { conversation, getMessages, latestMessageId } = useChatContext();
+  const { conversation, getMessages, setMessages, latestMessageId } = useChatContext();
   const acknowledgedId = conversation?.conversationId;
   // The first reply can finish before the router adopts its acknowledged conversation.
   // Keep the same Session mounted while the visible /new cache still belongs to that chat.
+  const cvReply =
+    !isNewChat &&
+    !isSubmitting &&
+    acknowledgedId === routeConversationId &&
+    !conversation?.isTemporary &&
+    !isForcedTemporaryRetention(startupConfig?.interface?.retentionMode)
+      ? getMessages()?.find(
+          (message) =>
+            message.messageId === latestMessageId &&
+            message.conversationId === routeConversationId &&
+            message.isCreatedByUser === false &&
+            !message.unfinished &&
+            !message.error,
+        )
+      : undefined;
   const firstReplyConversationId =
     isNewChat &&
     latestMessageId != null &&
@@ -159,7 +174,25 @@ function Header({
 
       <div className={cn('flex shrink-0 items-center gap-2', hiddenBehindNav)}>
         {!readOnly && parentConversationId == null && (
-          <CVWorkspace key={`cv-${routeConversationId ?? Constants.NEW_CONVO}`} />
+          <CVWorkspace
+            key={`cv-${routeConversationId ?? Constants.NEW_CONVO}`}
+            target={
+              cvReply && routeConversationId
+                ? { conversationId: routeConversationId, messageId: cvReply.messageId }
+                : undefined
+            }
+            onAttached={({ conversationId, messageId }, attachment) => {
+              const messages = getMessages(conversationId);
+              if (!messages) return;
+              setMessages(
+                messages.map((message) =>
+                  message.messageId === messageId
+                    ? { ...message, attachments: [...(message.attachments ?? []), attachment] }
+                    : message,
+                ),
+              );
+            }}
+          />
         )}
         {showTemporaryChat && <TemporaryChatIndicator />}
         {!isNewChat && <NewChat className={isSmallScreen ? undefined : 'hidden'} />}

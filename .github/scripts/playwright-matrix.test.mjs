@@ -28,7 +28,7 @@ function assertPartition(matrix, store, suite, count) {
     Array.from({ length: count }, (_, index) => `${index + 1}/${count}`),
   );
   assert.ok(
-    lanes.every((lane) => lane.redis_image === (store === 'redis' ? 'redis:7-alpine' : '')),
+    lanes.every((lane) => lane.redis_image === (store === 'redis' ? 'mirror.gcr.io/library/redis:7-alpine' : '')),
   );
 }
 

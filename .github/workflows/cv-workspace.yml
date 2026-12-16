@@ -36,3 +36,15 @@ jobs:
       - run: npm run frontend
       - run: docker build -f scripts/Dockerfile.interpreter -t librechat-cv-python:local .
       - run: TEST_CV_DOCKER=true node --test scripts/test-cv-api.cjs
+      - run: node --test scripts/check-pirouter.test.mjs
+      - uses: ./.github/actions/mongodb-binary
+      - run: npm exec -w @librechat/api -- jest --runInBand cvExports.integration.spec.ts
+      - run: npx playwright install --with-deps chromium
+      - name: Download approved CV attachments after reload
+        env:
+          CV_E2E: 'true'
+          CV_ENABLE_PYTHON: 'false'
+          E2E_CHROMIUM_CHANNEL: chromium
+          E2E_USE_MEMORY_MONGO: 'true'
+          MONGO_URI: mongodb://127.0.0.1:27017/LibreChat-e2e
+        run: npx playwright test --config=e2e/playwright.config.mock.ts --project=chromium --workers=1 e2e/specs/mock/cv-exports.spec.ts
