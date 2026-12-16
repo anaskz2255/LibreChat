@@ -46,6 +46,9 @@ def main() -> int:
         assert docx.exists() and docx.stat().st_size > 1000
 
         reader = PdfReader(str(pdf))
+        page = reader.pages[0]
+        assert abs(float(page.mediabox.width) - 595.28) < 1
+        assert abs(float(page.mediabox.height) - 841.89) < 1
         text = "\n".join(page.extract_text() or "" for page in reader.pages)
         for phrase in ("Sample Candidate", "Compliance & KYC Analyst", "Professional Experience", "Skills"):
             assert phrase in text
@@ -55,6 +58,9 @@ def main() -> int:
 
         from docx import Document
         document = Document(str(docx))
+        section = document.sections[0]
+        assert abs(section.page_width.mm - 210) < 0.1
+        assert abs(section.page_height.mm - 297) < 0.1
         docx_text = "\n".join(
             paragraph.text
             for paragraph in document.paragraphs
@@ -63,6 +69,8 @@ def main() -> int:
         assert "Professional Experience" in docx_text
         assert "<methods>" in docx_text
         assert "R&D" in docx_text
+        headings = [paragraph for paragraph in document.paragraphs if paragraph.style.name.startswith("Heading")]
+        assert headings and all(paragraph.style.name == "Heading 1" for paragraph in headings)
     print(json.dumps({"pdf": "generated", "docx": "generated", "pdf_text_verified": True, "docx_text_verified": True}))
     return 0
 

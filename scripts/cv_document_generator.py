@@ -33,9 +33,8 @@ def add_section(document, title: str, items: Iterable[str]) -> None:
 def generate_docx(content: dict, output: Path) -> Path:
     try:
         from docx import Document
-        from docx.enum.section import WD_SECTION
         from docx.enum.text import WD_ALIGN_PARAGRAPH
-        from docx.shared import Cm
+        from docx.shared import Cm, Mm
     except ImportError as error:
         raise RuntimeError("python-docx is required: pip install python-docx") from error
 
@@ -54,7 +53,8 @@ def generate_docx(content: dict, output: Path) -> Path:
 
     document = Document()
     section = document.sections[0]
-    section.orientation = WD_SECTION.CONTINUOUS
+    section.page_width = Mm(210)
+    section.page_height = Mm(297)
     section.top_margin = Cm(1.8)
     section.bottom_margin = Cm(1.8)
     section.left_margin = Cm(1.8)
