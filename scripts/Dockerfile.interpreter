@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM docker.io/library/python:3.12-slim
 COPY requirements-cv.txt /tmp/
 RUN pip install --no-cache-dir -r /tmp/requirements-cv.txt matplotlib==3.10.8
 ENV MPLCONFIGDIR=/tmp/mpl HOME=/tmp OPENBLAS_NUM_THREADS=1

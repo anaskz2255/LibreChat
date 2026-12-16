@@ -158,7 +158,9 @@ function Header({
       </div>
 
       <div className={cn('flex shrink-0 items-center gap-2', hiddenBehindNav)}>
-        {!readOnly && parentConversationId == null && <CVWorkspace key={routeConversationId} />}
+        {!readOnly && parentConversationId == null && (
+          <CVWorkspace key={`cv-${routeConversationId ?? Constants.NEW_CONVO}`} />
+        )}
         {showTemporaryChat && <TemporaryChatIndicator />}
         {!isNewChat && <NewChat className={isSmallScreen ? undefined : 'hidden'} />}
         {sessionRail && sessionConversationId != null && parentConversationId == null && (

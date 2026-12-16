@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { disabledInkClasses } from '@librechat/client';
 import { apiBaseUrl, request } from 'librechat-data-provider';
 import { useLocalize } from '~/hooks';
@@ -155,16 +156,8 @@ export default function CVWorkspace() {
       setFile({ url: URL.createObjectURL(blob), name: `document.${format}` });
     }, t('com_cv_export_error'));
   }
-  return (
-    <>
-      <button
-        type="button"
-        className="hover:bg-surface-hover min-h-11 min-w-11 rounded-lg text-sm font-semibold"
-        aria-label={t('com_cv_title')}
-        onClick={open}
-      >
-        CV
-      </button>
+  function renderDialog() {
+    return (
       <dialog
         ref={modal}
         aria-label={t('com_cv_title')}
@@ -450,6 +443,19 @@ export default function CVWorkspace() {
           </p>
         )}
       </dialog>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="hover:bg-surface-hover min-h-11 min-w-11 rounded-lg text-sm font-semibold"
+        aria-label={t('com_cv_title')}
+        onClick={open}
+      >
+        CV
+      </button>
+      {createPortal(renderDialog(), document.body)}
     </>
   );
 }

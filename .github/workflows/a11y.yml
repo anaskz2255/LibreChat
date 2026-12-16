@@ -26,10 +26,17 @@ jobs:
     if: >
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.run_workflow == 'true')
-    
+    # GitHub does not allow secrets in step if conditions. Expose only presence.
+    env:
+      AXE_LINTER_CONFIGURED: ${{ secrets.AXE_LINTER_API_KEY != '' }}
     steps:
+      - name: Explain missing axe configuration
+        if: env.AXE_LINTER_CONFIGURED != 'true'
+        run: echo "Optional axe DevTools lint skipped because AXE_LINTER_API_KEY is not configured." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v5
+        if: env.AXE_LINTER_CONFIGURED == 'true'
       - uses: dequelabs/axe-linter-action@67f0f5c49a4171cb9171213a2e2ae877386b9a80 # v2.0.0
+        if: env.AXE_LINTER_CONFIGURED == 'true'
         with:
           api_key: ${{ secrets.AXE_LINTER_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
