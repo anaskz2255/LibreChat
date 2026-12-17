@@ -135,3 +135,5 @@ export * from './agents/references';
 
 export * from './compactionHistory';
 export * from './playground';
+
+export * from './cvExport';

@@ -46,6 +46,21 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(read('csv', b'"one,two",3'), 'one,two\t3')
         self.assertEqual(read('txt', b'skills'), 'skills')
 
+    def test_wide_xlsx_import_and_corrected_exports(self):
+        book = Workbook()
+        book.active.append([f'cell{i:02}' for i in range(11)])
+        buf = io.BytesIO()
+        book.save(buf)
+        draft = read('xlsx', buf.getvalue())
+        self.assertIn('cell10', draft)
+        # Split the imported row without dropping the last value.
+        draft = draft.replace('cell09\tcell10', 'cell09\ncell10')
+        for fmt in ('pdf', 'docx'):
+            export = render(dict(self.job, text=draft, format=fmt))
+            result = read(fmt, export)
+            self.assertIn('cell00', result)
+            self.assertIn('cell10', result)
+
     def test_invalid(self):
         with self.assertRaises(ValueError):
             render(dict(self.job, approved=False, format='pdf'))

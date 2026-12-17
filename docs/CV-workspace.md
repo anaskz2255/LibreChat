@@ -10,7 +10,15 @@ Paste target requirements and run the local ATS check. Coverage is the percentag
 
 <!-- coderabbit-ai-generated-section:v1:f79781454f81f944b6e4461c1b0d6c4543c97bda87f4934e681a6c6f32c07c6f -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:70bcaffaf54478f33560ce308bc1070a899929433a6a8e3cd8a410599806f453 -->
+
 Select Astra or Sol explicitly for one request, or Astra → Sol for a draft and an independent check against original evidence. Alternatively select one Cerebras model. Sending transmits the original, draft and job to the selected provider. No suggestion is applied automatically. Verify dates, titles, employers, qualifications, numbers and claims; answer open questions yourself. A model can still make mistakes. Save snapshots before changing direction. The last ten snapshots live only in this mounted chat view; navigation or refresh can discard them. Downloads stay on your device. The workspace does not add raw files or drafts to chat history.
+
+The CV model picker uses the signed-in user’s endpoint configuration. Each model must appear in the endpoint’s configured default list, and the endpoint must point to its official provider URL with a server credential. CV assistance is unavailable when model presets are enforced because the workspace cannot apply those presets. Assistance counts against the regular message limit; requesting both PiRouter models counts as one request and records two provider calls if both run. Each call reserves prompt and completion credits when balances are enabled and records usage under `cv_assist`. If a successful reply has no usage counts, the account is charged the conservative request budget.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

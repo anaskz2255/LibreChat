@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { disabledInkClasses } from '@librechat/client';
-import { apiBaseUrl, request } from 'librechat-data-provider';
+import { apiBaseUrl, cvExportIssues, request } from 'librechat-data-provider';
 import type { TAttachment } from 'librechat-data-provider';
 import { useLocalize } from '~/hooks';
 
@@ -17,7 +17,7 @@ type Catalog = {
   templates: string[];
   python: boolean;
   ai: boolean;
-  piRouter: boolean;
+  piRouterModels: ('Astra' | 'Sol')[];
   cerebrasModels: string[];
 };
 type Report = {
@@ -62,6 +62,7 @@ export default function CVWorkspace({
   const [review, setReview] = useState('');
   const [code, setCode] = useState("print('Words:', len(text.split()))");
   const [file, setFile] = useState<{ url: string; name: string }>();
+  const exportIssues = cvExportIssues(draft.text);
   const card = catalog?.skills[skill];
   useEffect(
     () => () => {
@@ -104,6 +105,7 @@ export default function CVWorkspace({
     modal.current?.showModal();
     void perform(async () => {
       setCatalog(await request.get<Catalog>(url));
+      setModel('');
     }, t('com_cv_unavailable'));
   }
   function upload(input: HTMLInputElement) {
@@ -339,12 +341,14 @@ export default function CVWorkspace({
                     }}
                   >
                     <option value="">{t('com_cv_model')}</option>
-                    {catalog.piRouter && (
-                      <>
-                        <option value="Astra">{t('com_cv_astra')}</option>
-                        <option value="Sol">{t('com_cv_sol')}</option>
-                        <option value="Both">{t('com_cv_both')}</option>
-                      </>
+                    {catalog.piRouterModels?.includes('Astra') && (
+                      <option value="Astra">{t('com_cv_astra')}</option>
+                    )}
+                    {catalog.piRouterModels?.includes('Sol') && (
+                      <option value="Sol">{t('com_cv_sol')}</option>
+                    )}
+                    {catalog.piRouterModels?.length === 2 && (
+                      <option value="Both">{t('com_cv_both')}</option>
                     )}
                     {catalog.cerebrasModels?.map((id) => (
                       <option key={id} value={`Cerebras:${id}`}>
@@ -438,12 +442,26 @@ export default function CVWorkspace({
               </select>
             </label>
           </div>
+          {exportIssues.length > 0 && (
+            <div role="status" className="bg-surface-secondary rounded-lg p-3">
+              <p>{t('com_cv_export_validation')}</p>
+              <ul className="max-h-32 overflow-auto">
+                {exportIssues.map(({ line, reason }) => (
+                  <li key={`${line}-${reason}`}>
+                    {reason === 'columns' && t('com_cv_export_columns', { line })}
+                    {reason === 'cell' && t('com_cv_export_cell', { line })}
+                    {reason === 'lines' && t('com_cv_export_lines', { line })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <label className="flex items-center gap-3">
             <input
               type="checkbox"
               className="size-5 shrink-0"
               checked={approved}
-              disabled={!draft.text.trim()}
+              disabled={!draft.text.trim() || exportIssues.length > 0}
               onChange={(e) => {
                 setApproved(e.target.checked);
                 setFile(undefined);
@@ -468,7 +486,7 @@ export default function CVWorkspace({
               <button
                 key={ext}
                 className={primary}
-                disabled={!approved}
+                disabled={!approved || exportIssues.length > 0}
                 onClick={() => generate(ext)}
               >
                 {t('com_cv_create')} {ext.toUpperCase()}

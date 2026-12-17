@@ -36,6 +36,14 @@ test('approved document exports download from the same reply after reload', asyn
       workspace.getByRole('checkbox', { name: 'Attach to the latest reply in this chat' }),
     ).toBeChecked();
     await expect(workspace.getByRole('button', { name: 'Create PDF' })).toBeDisabled();
+    await workspace.locator('input[type="file"]').setInputFiles({
+      name: 'wide.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(Array(11).fill('cell').join(',')),
+    });
+    await expect(workspace.getByRole('status')).toContainText('Line 1: reduce to 10 cells');
+    await expect(workspace.getByRole('checkbox', { name: /approve this draft/ })).toBeDisabled();
+    await expect(workspace.getByRole('button', { name: 'Create DOCX' })).toBeDisabled();
     await workspace
       .getByRole('textbox', { name: 'Editable draft' })
       .fill('# Sample CV\nExperience\n- Approved document test');

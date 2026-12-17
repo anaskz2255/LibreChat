@@ -4,6 +4,7 @@ const { User } = require('@librechat/data-schemas').createModels(mongoose);
 require('module-alias')({ base: path.resolve(__dirname, '..', 'api') });
 const { registerUser } = require('~/server/services/AuthService');
 const { askQuestion, silentExit } = require('./helpers');
+const { readOwnerPassword } = require('./owner-password');
 const connect = require('./connect');
 
 (async () => {
@@ -18,9 +19,6 @@ const connect = require('./connect');
       'Usage: npm run create-user -- <email> <name> <username> [--email-verified=false]',
     );
     console.orange('Note: if you do not pass in the arguments, you will be prompted for them.');
-    console.orange(
-      'If you really need to pass in the password, you can do so as the 4th argument (not recommended for security).',
-    );
     console.orange('Use --email-verified=false to set emailVerified to false. Default is true.');
     console.purple('--------------------------');
   }
@@ -45,8 +43,9 @@ const connect = require('./connect');
     } else if (username === undefined) {
       username = process.argv[i];
     } else if (password === undefined) {
-      console.red('Warning: password passed in as argument, this is not secure!');
-      password = process.argv[i];
+      console.red('Enter the password at the hidden prompt instead of passing it as an argument.');
+      silentExit(1);
+      return;
     }
   }
 
@@ -71,12 +70,12 @@ const connect = require('./connect');
       username = defaultName;
     }
   }
-  if (password === undefined) {
-    password = await askQuestion('Password: (leave blank, to generate one)');
-    if (!password) {
-      password = Math.random().toString(36).slice(-18);
-      console.orange('Your password is: ' + password);
-    }
+  try {
+    password = await readOwnerPassword();
+  } catch (error) {
+    console.red(error.message);
+    silentExit(1);
+    return;
   }
 
   // Only prompt for emailVerified if it wasn't set via CLI

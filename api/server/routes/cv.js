@@ -1,17 +1,21 @@
 const express = require('express');
 const { cvCatalog, cvHandler, createCVExportPublisher } = require('@librechat/api');
-const { requireJwtAuth, configMiddleware } = require('~/server/middleware');
+const { requireJwtAuth, checkBan } = require('~/server/middleware');
+const { strictConfigMiddleware } = require('~/server/middleware/config/app');
+const { messageUserLimiter } = require('~/server/middleware/limiters/messageLimiters');
+const { logViolation } = require('~/cache');
 const { getFileStrategy } = require('~/server/utils/getFileStrategy');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const paths = require('~/config/paths');
 const db = require('~/models');
 
 const router = express.Router();
-router.use(requireJwtAuth);
-router.get('/', cvCatalog);
+router.use(requireJwtAuth, checkBan);
+router.get('/', strictConfigMiddleware, cvCatalog);
 router.post(
   '/',
-  configMiddleware,
+  (req, res, next) => (req.body?.action === 'assist' ? messageUserLimiter(req, res, next) : next()),
+  strictConfigMiddleware,
   cvHandler(
     paths.root,
     createCVExportPublisher({
@@ -19,6 +23,15 @@ router.post(
       getFileStrategy,
       getStrategyFunctions,
     }),
+    {
+      getValueKey: db.getValueKey,
+      getMultiplier: db.getMultiplier,
+      reserveBalance: db.reserveBalance,
+      renewBalanceReservation: db.renewBalanceReservation,
+      releaseBalanceReservation: db.releaseBalanceReservation,
+      createTransaction: db.createTransaction,
+      logViolation,
+    },
   ),
 );
 module.exports = router;

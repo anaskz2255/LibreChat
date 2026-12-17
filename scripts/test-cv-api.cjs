@@ -2,15 +2,44 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { cvCatalog, cvHandler } = require('@librechat/api');
 
-const handler = cvHandler(process.cwd());
-async function invoke(body, user = { id: 'sample' }, route = handler) {
+const endpoints = {
+  custom: [
+    {
+      name: 'PiRouter',
+      baseURL: 'https://api.pirouter.ai/v1',
+      apiKey: '${PIROUTER_API_KEY}',
+      models: { default: ['openai/gpt-6.2-astra', 'openai/gpt-6.2-sol'] },
+    },
+    {
+      name: 'Cerebras',
+      baseURL: 'https://api.cerebras.ai/v1',
+      apiKey: '${CEREBRAS_API_KEY}',
+      models: { default: ['gpt-oss-120b', 'inkling-2-small', 'qwen-3.8-27b'] },
+    },
+  ],
+};
+const accounting = {
+  getValueKey: () => undefined,
+  getMultiplier: () => 1,
+  reserveBalance: async () => ({ reserved: true }),
+  renewBalanceReservation: async () => {},
+  releaseBalanceReservation: async () => {},
+  logViolation: async () => {},
+  createTransaction: async () => {},
+};
+const handler = cvHandler(process.cwd(), undefined, accounting);
+async function invoke(body, user = { id: 'sample' }, route = handler, config = { endpoints }) {
   const response = {
-    status: 200,
+    statusCode: 200,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
     set() {
       return this;
     },
     sendStatus(status) {
-      this.status = status;
+      this.statusCode = status;
     },
     json(data) {
       this.data = data;
@@ -23,7 +52,8 @@ async function invoke(body, user = { id: 'sample' }, route = handler) {
       this.data = buffer;
     },
   };
-  await route({ body, user }, response);
+  await route({ body, user, config }, response);
+  response.status = response.statusCode;
   return response;
 }
 const text = 'Experience\nResponsible for KYC reviews\nSkills\nExcel';
@@ -189,5 +219,80 @@ test('Cerebras uses its own backend key and approved output exports to PDF and D
       data: exportResult.data.toString('base64'),
     });
     assert.match(extraction.data.text, /KYC reviews/);
+  }
+});
+
+test('requires configured endpoint, model and destination even when a server key exists', async (t) => {
+  process.env.PIROUTER_API_KEY = 'synthetic';
+  const upstream = t.mock.method(global, 'fetch', async () => {
+    throw new Error('unexpected call');
+  });
+  const [pi] = endpoints.custom;
+  for (const config of [
+    {},
+    { endpoints: { custom: [] } },
+    { endpoints, modelSpecs: { enforce: true } },
+    { endpoints: { custom: [{ ...pi, baseURL: 'https://example.invalid/v1' }] } },
+    { endpoints: { custom: [{ ...pi, models: { default: ['openai/gpt-6.2-astra'] } }] } },
+  ]) {
+    assert.equal((await invoke(assist, { id: 'sample' }, handler, config)).status, 403);
+  }
+  assert.equal(upstream.mock.callCount(), 0);
+});
+
+test('reserves both token budgets, accounts usage and blocks the next call for the same user', async (t) => {
+  process.env.PIROUTER_API_KEY = 'synthetic';
+  let blocked = false;
+  const reserves = [],
+    releases = [],
+    charges = [];
+  const limited = cvHandler(process.cwd(), undefined, {
+    ...accounting,
+    reserveBalance: async (entry) => {
+      reserves.push(entry);
+      return { reserved: !blocked || entry.amount !== 6000, balance: 0 };
+    },
+    releaseBalanceReservation: async (entry) => releases.push(entry),
+    createTransaction: async (entry) => charges.push(entry),
+  });
+  const upstream = t.mock.method(global, 'fetch', async () =>
+    Response.json({
+      usage: { prompt_tokens: 21, completion_tokens: 7 },
+      choices: [{ finish_reason: 'stop', message: { content: 'draft' } }],
+    }),
+  );
+  const config = { endpoints, balance: { enabled: true } };
+  const single = { ...assist, model: 'Astra' };
+  assert.equal((await invoke(single, { id: 'sample' }, limited, config)).status, 200);
+  blocked = true;
+  assert.equal((await invoke(single, { id: 'sample' }, limited, config)).status, 402);
+  assert.equal(upstream.mock.callCount(), 1);
+  assert.deepEqual(
+    reserves.map((x) => x.user),
+    Array(4).fill('sample'),
+  );
+  assert.equal(releases.length, 3);
+  assert.deepEqual(
+    charges.map((x) => [x.user, x.tokenType, x.rawAmount]),
+    [
+      ['sample', 'prompt', -21],
+      ['sample', 'completion', -7],
+    ],
+  );
+});
+
+test('rejects incompatible lines before rendering or attaching either format', async () => {
+  for (const format of ['pdf', 'docx']) {
+    const bad = Array(11).fill('cell').join('\t');
+    const result = await invoke({
+      action: 'export',
+      text: 'Heading\n' + bad,
+      template: 'Banking',
+      page: 'A4',
+      approved: true,
+      format,
+    });
+    assert.equal(result.status, 422);
+    assert.deepEqual(result.data.issues, [{ line: 2, reason: 'columns' }]);
   }
 });
