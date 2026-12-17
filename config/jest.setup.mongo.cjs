@@ -6,6 +6,14 @@
  * The classes are patched in a module factory, so a test file that never loads
  * `mongodb-memory-server` does not pay for loading it here.
  */
+/**
+ * The memory server's driver uses a dynamic import for Node's OS adapter.
+ * Load only that driver through Node so Jest's VM does not strip client
+ * metadata from the replica-set handshake. The driver and database are real.
+ */
+const memoryDriver = globalThis[Symbol.for('librechat.test.mongoDriver')];
+jest.doMock(memoryDriver.path, memoryDriver.load);
+
 const key = Symbol.for('librechat.test.mongo');
 const started = new Set();
 globalThis[key] = started;
