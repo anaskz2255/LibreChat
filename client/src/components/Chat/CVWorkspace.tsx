@@ -17,6 +17,8 @@ type Catalog = {
   templates: string[];
   python: boolean;
   ai: boolean;
+  piRouter: boolean;
+  cerebrasModels: string[];
 };
 type Report = {
   coverage: number | null;
@@ -337,16 +339,25 @@ export default function CVWorkspace({
                     }}
                   >
                     <option value="">{t('com_cv_model')}</option>
-                    <option value="Astra">{t('com_cv_astra')}</option>
-                    <option value="Sol">{t('com_cv_sol')}</option>
-                    <option value="Both">{t('com_cv_both')}</option>
+                    {catalog.piRouter && (
+                      <>
+                        <option value="Astra">{t('com_cv_astra')}</option>
+                        <option value="Sol">{t('com_cv_sol')}</option>
+                        <option value="Both">{t('com_cv_both')}</option>
+                      </>
+                    )}
+                    {catalog.cerebrasModels?.map((id) => (
+                      <option key={id} value={`Cerebras:${id}`}>
+                        {t('com_cv_cerebras_model', { model: id })}
+                      </option>
+                    ))}
                   </select>
                   <button
                     className={button}
                     disabled={!model || !draft.text.trim()}
                     onClick={() => suggest(false)}
                   >
-                    {t('com_cv_send')}
+                    {t(model.startsWith('Cerebras:') ? 'com_cv_send_cerebras' : 'com_cv_send')}
                   </button>
                 </>
               ) : (

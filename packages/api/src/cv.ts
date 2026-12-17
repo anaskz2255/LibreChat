@@ -18,6 +18,9 @@ const templates = {
   'General professional': ['374151', 11],
 };
 const models = { Astra: 'openai/gpt-6.2-astra', Sol: 'openai/gpt-6.2-sol' };
+// Exact IDs from https://api.cerebras.ai/public/v1/models.
+const cerebrasModels = ['gpt-oss-120b', 'inkling-2-small', 'qwen-3.8-27b'] as const;
+const cerebrasChoice = z.templateLiteral(['Cerebras:', z.enum(cerebrasModels)]);
 const text = z.string().trim().min(1).max(60000);
 const job = z.string().max(20000);
 const schema = z.discriminatedUnion('action', [
@@ -47,7 +50,7 @@ const schema = z.discriminatedUnion('action', [
       .int()
       .min(0)
       .max(cvSkills.length - 1),
-    model: z.enum(['Astra', 'Sol', 'Both']),
+    model: z.union([z.enum(['Astra', 'Sol', 'Both']), cerebrasChoice]),
   }),
 ]);
 function templatesKeys() {
@@ -146,17 +149,23 @@ async function runCVPython(input: { text: string; code: string }) {
     .parse(JSON.parse(result.toString()));
 }
 
-async function complete(model: keyof typeof models, data: unknown, review = false) {
-  const response = await fetch('https://api.pirouter.ai/v1/chat/completions', {
+async function complete(
+  endpoint: string,
+  apiKey: string,
+  model: string,
+  data: unknown,
+  review = false,
+) {
+  const response = await fetch(endpoint, {
     method: 'POST',
     redirect: 'error',
     signal: AbortSignal.timeout(90000),
     headers: {
-      Authorization: `Bearer ${process.env.PIROUTER_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: models[model],
+      model,
       stream: false,
       max_completion_tokens: 6000,
       messages: [
@@ -184,7 +193,9 @@ export const cvCatalog: RequestHandler = (_req, res) => {
     skills: cvSkills,
     templates: templatesKeys(),
     python: process.env.CV_ENABLE_PYTHON === 'true',
-    ai: Boolean(process.env.PIROUTER_API_KEY),
+    ai: Boolean(process.env.PIROUTER_API_KEY || process.env.CEREBRAS_API_KEY),
+    piRouter: Boolean(process.env.PIROUTER_API_KEY),
+    cerebrasModels: process.env.CEREBRAS_API_KEY ? cerebrasModels : [],
   });
 };
 export function cvHandler(root: string, publish?: CVExportPublisher): RequestHandler {
@@ -221,7 +232,9 @@ export function cvHandler(root: string, publish?: CVExportPublisher): RequestHan
         return;
       }
       if (input.action === 'assist') {
-        if (!process.env.PIROUTER_API_KEY) {
+        const cerebras = input.model.startsWith('Cerebras:');
+        const apiKey = cerebras ? process.env.CEREBRAS_API_KEY : process.env.PIROUTER_API_KEY;
+        if (!apiKey) {
           res.sendStatus(503);
           return;
         }
@@ -231,10 +244,16 @@ export function cvHandler(root: string, publish?: CVExportPublisher): RequestHan
           draft: input.text,
           job: input.job,
         };
-        const draft = await complete(input.model === 'Sol' ? 'Sol' : 'Astra', data);
+        const endpoint = cerebras
+          ? 'https://api.cerebras.ai/v1/chat/completions'
+          : 'https://api.pirouter.ai/v1/chat/completions';
+        const model = cerebras
+          ? input.model.slice('Cerebras:'.length)
+          : models[input.model === 'Sol' ? 'Sol' : 'Astra'];
+        const draft = await complete(endpoint, apiKey, model, data);
         const review =
           input.model === 'Both'
-            ? await complete('Sol', { ...data, proposal: draft }, true)
+            ? await complete(endpoint, apiKey, models.Sol, { ...data, proposal: draft }, true)
             : undefined;
         res.json({ draft, review });
         return;

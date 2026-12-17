@@ -142,3 +142,52 @@ plt.savefig('chart.png')`;
     assert.equal(Buffer.from(result.data.chart, 'base64').subarray(1, 4).toString(), 'PNG');
   },
 );
+
+test('Cerebras uses its own backend key and approved output exports to PDF and DOCX', async (t) => {
+  t.mock.method(global, 'fetch', async (url, opts) => {
+    assert.equal(url, 'https://api.cerebras.ai/v1/chat/completions');
+    assert.equal(opts.headers.Authorization, 'Bearer synthetic-cerebras');
+    const body = JSON.parse(opts.body);
+    assert.equal(body.stream, false);
+    assert.equal(body.model, 'gpt-oss-120b');
+    return Response.json({
+      choices: [{ finish_reason: 'stop', message: { content: '# Experience\n- KYC reviews' } }],
+    });
+  });
+  const previous = process.env.CEREBRAS_API_KEY;
+  delete process.env.CEREBRAS_API_KEY;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.CEREBRAS_API_KEY;
+    } else {
+      process.env.CEREBRAS_API_KEY = previous;
+    }
+  });
+  const request = { ...assist, model: 'Cerebras:gpt-oss-120b' };
+  assert.equal((await invoke(request)).status, 503);
+  process.env.CEREBRAS_API_KEY = 'synthetic-cerebras';
+  assert.equal((await invoke({ ...request, model: 'Cerebras:unknown' })).status, 400);
+  const catalog = (await invoke({}, {}, cvCatalog)).data;
+  assert.deepEqual(catalog.cerebrasModels, ['gpt-oss-120b', 'inkling-2-small', 'qwen-3.8-27b']);
+  assert.ok(!JSON.stringify(catalog).includes('synthetic-cerebras'));
+
+  const result = await invoke(request);
+  assert.equal(result.status, 200);
+  for (const format of ['pdf', 'docx']) {
+    const exportResult = await invoke({
+      action: 'export',
+      text: result.data.draft,
+      template: 'Executive',
+      page: 'A4',
+      approved: true,
+      format,
+    });
+    assert.equal(exportResult.name, `document.${format}`);
+    const extraction = await invoke({
+      action: 'extract',
+      kind: format,
+      data: exportResult.data.toString('base64'),
+    });
+    assert.match(extraction.data.text, /KYC reviews/);
+  }
+});

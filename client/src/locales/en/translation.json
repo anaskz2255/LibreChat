@@ -33,6 +33,8 @@
   "com_cv_weak": "Review vague descriptions",
   "com_cv_skill": "CV skill",
   "com_cv_model": "Select a model",
+  "com_cv_cerebras_model": "Cerebras · {{model}}",
+  "com_cv_send_cerebras": "Send source, draft and job to Cerebras",
   "com_cv_send": "Send source, draft and job to PiRouter",
   "com_cv_offline": "AI is not configured. You can still analyse, edit and export.",
   "com_cv_python": "The draft is available as text. Use print() for results or save a plot as chart.png.",

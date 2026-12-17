@@ -11,3 +11,11 @@ endpoints:
       titleConvo: false
       modelDisplayLabel: PiRouter
       dropParams: [frequency_penalty, presence_penalty, temperature, top_p, stop]
+    - name: Cerebras
+      apiKey: '${CEREBRAS_API_KEY}'
+      baseURL: https://api.cerebras.ai/v1
+      models:
+        default: [gpt-oss-120b, inkling-2-small, qwen-3.8-27b]
+        fetch: true
+      titleConvo: false
+      modelDisplayLabel: Cerebras
