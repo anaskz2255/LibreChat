@@ -9,6 +9,9 @@ jest.mock('axios');
 jest.mock('openai');
 jest.mock('@librechat/data-schemas', () => ({
   logger: {
+    // The real API module below also starts Redis clients in the Redis E2E
+    // lane. Their asynchronous ready events can arrive during the next suite.
+    info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
     debug: jest.fn(),
@@ -370,7 +373,7 @@ describe('OpenAIImageTools - approved error text', () => {
 
   /** True when any logged argument, including an error message, carries the text. */
   const logged = (text) =>
-    [logger.warn, logger.error, logger.debug, logAxiosError]
+    [logger.info, logger.warn, logger.error, logger.debug, logAxiosError]
       .flatMap((method) => method.mock.calls.flat())
       .some((arg) => `${arg instanceof Error ? arg.message : JSON.stringify(arg)}`.includes(text));
 

@@ -6,7 +6,13 @@ Open **CV** in the chat header. Upload a text PDF, DOCX, UTF-8 TXT/CSV or XLSX (
 
 Paste target requirements and run the local ATS check. Coverage is the percentage of distinct job tokens found in the draft after filtering common words. It does not measure hiring probability, synonyms, chronology or layout fidelity. Check the missing terms against evidence. Each of 30 skills has an expandable instruction, input, example, result and validation rule. Existing deployment skills in `skill/` remain available to agents separately.
 
-Select Astra or Sol explicitly for one request, or Astra → Sol for a draft and an independent check against original evidence. Sending transmits the original, draft and job to PiRouter. No suggestion is applied automatically. Verify dates, titles, employers, qualifications, numbers and claims; answer open questions yourself. A model can still make mistakes. Save snapshots before changing direction. The last ten snapshots live only in this mounted chat view; navigation or refresh can discard them. Downloads stay on your device. The workspace does not add raw files or drafts to chat history.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f79781454f81f944b6e4461c1b0d6c4543c97bda87f4934e681a6c6f32c07c6f -->
+
+Select Astra or Sol explicitly for one request, or Astra → Sol for a draft and an independent check against original evidence. Alternatively select one Cerebras model. Sending transmits the original, draft and job to the selected provider. No suggestion is applied automatically. Verify dates, titles, employers, qualifications, numbers and claims; answer open questions yourself. A model can still make mistakes. Save snapshots before changing direction. The last ten snapshots live only in this mounted chat view; navigation or refresh can discard them. Downloads stay on your device. The workspace does not add raw files or drafts to chat history.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -24,7 +30,34 @@ Use an existing computer with Node and npm from the root manifests, MongoDB, Lin
 
 Alternatively, with a private `.env` and Docker Compose, run `docker compose -f docker-compose.cv.yml up --build -d` and access localhost on the configured port. The local profile builds this checkout and uses named volumes for MongoDB, ordinary uploads, images and app data. Back those up and preserve encryption keys. It binds loopback, leaves the Python interpreter off and needs no RAG or search service for workspace imports. To use an existing custom YAML, merge the PiRouter custom endpoint into that file instead of replacing other providers. Rebuild after code changes.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a360f6ddd22ffb7b744d5b1e0dd279e306e19ed105d2ae0b7dfb20e3c2baa912 -->
+
+## Production HTTPS on one host
+
+Use a dedicated persistent Linux Docker host with Compose v2+, a DNS hostname pointing to it and inbound TCP 80/443. Caddy terminates TLS and proxies the UI, API and chat stream on one origin. Do not publish the application or MongoDB ports separately. MongoDB trusts the isolated database network; restrict Docker access to administrators. Use encrypted disks and a private host. This is a single-host configuration, without failover.
+
+1. Check out the reviewed feature commit in a clean directory. Create a private mode 0600 file outside the checkout, for example /etc/librechat/cv.env. Set CV_DOMAIN to the hostname alone (no scheme, path or port). Generate separate random hex values in a password manager for JWT_SECRET, JWT_REFRESH_SECRET and CREDS_KEY (32 bytes each) and CREDS_IV (16 bytes). Store them securely across upgrades. Set CEREBRAS_API_KEY and/or PIROUTER_API_KEY in that file only for authorized provider use. Keep the shell clear of conflicting variables. Do not publish resolved Compose output.
+2. From the repository root, use:
+
+```sh
+cv() { docker compose --env-file /etc/librechat/cv.env -f docker-compose.cv.production.yml "$@"; }
+cv config --quiet
+cv up -d --build
+cv exec api npm run create-user
+```
+
+3. Create a verified owner in a private terminal using the interactive prompts and a strong unique password. Registration stays closed. Open https:// followed by your hostname in Safari. Confirm the certificate, sign in, test a streamed reply, then attach approved exports to the reply and reopen it. Imported originals and draft snapshots are not archived. Keep your own copies.
+4. Back up MongoDB, uploads, images, data, Caddy volumes and the private settings separately with encryption. Take consistent offline snapshots during maintenance and test restores. Preserve the Compose project name and volumes on upgrade. Never remove volumes on shutdown. This stack starts fresh; migrate any earlier accounts and files explicitly before switching traffic.
+
+## Cerebras
+
+The backend uses https://api.cerebras.ai/v1 with gpt-oss-120b, inkling-2-small and qwen-3.8-27b in the CV panel. Run `node scripts/check-cerebras.mjs` for public listings. The optional `--live` argument uses the backend environment and consumes provider quota. CV assistance waits for a complete reply; streaming is tested separately for chat.
+
 ## PiRouter
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Set `PIROUTER_API_KEY` only in the backend secret environment. Both entries use the [chat completions route](https://pirouter.ai/docs) with bearer auth. The [public catalog](https://api.pirouter.ai/v1/models) lists `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol`, with stream, tools and response_format. Catalog support does not verify account access. No native file upload, image, reasoning effort or other special capability is required by this workflow. Workspace suggestions use nonstreaming completions; ordinary chat uses LibreChat streaming. No model is ranked as preferred for CVs.
 
