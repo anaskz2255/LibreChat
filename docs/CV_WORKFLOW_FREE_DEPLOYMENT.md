@@ -39,7 +39,21 @@ claim for Fable 5.2.
 
 ## Staged workflow
 
-Run the repository workflow:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d5fd71c19827618a87801e61526cd9b71f0864b5bd8009e0e0d5493c8fffe518 -->
+
+The Python CLI reads exported environment variables. If using a trusted, shell-compatible local `.env`, load it first in a private shell with tracing off:
+
+```bash
+set -a
+. ./.env
+set +a
+```
+
+Run the repository workflow. For already reviewed content, replace the CV and job arguments with `--approved-json /path/to/approved.json` to generate documents without provider calls:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```bash
 python scripts/cv_workflow.py \
@@ -59,11 +73,18 @@ CV name and list fields.
 
 Create an isolated Python environment:
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:338c4db80be2eda32d9f5f071d461785ac30628e1a0a82a98d407bb3e34ce31b -->
+
 ```bash
 python -m venv /tmp/cv-venv
-/tmp/cv-venv/bin/pip install -r requirements-cv.txt
+. /tmp/cv-venv/bin/activate
+python -m pip install -r requirements-cv.txt
 npm run test:cv
 ```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The test checks skill frontmatter and verifies that a sample PDF and DOCX are
 created, non-empty, readable, and contain the expected text.

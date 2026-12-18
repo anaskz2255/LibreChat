@@ -79,7 +79,17 @@ Set `PIROUTER_API_KEY` only in the backend secret environment. Both entries use 
 
 ## Optional isolated Python
 
-LibreChat's native Agent Code API uses its own session, file and sandbox services (`LIBRECHAT_CODE_BASEURL`, `LIBRECHAT_CODE_API_KEY`); do not point it at the document route. This workspace offers a separate local Python action for trusted signed-in users. On a dedicated Linux host with the API running directly and access to a preferably rootless Docker daemon, build `docker build -f scripts/Dockerfile.interpreter -t librechat-cv-python:local .` and set `CV_ENABLE_PYTHON=true`. Never mount the Docker socket into the web container. Never invoke `cv_interpreter.py` directly on the host. The only data passed to a new job is the draft as `text` and the submitted code. No automatic execution of AI output. The container has no network or host mounts, a read-only root, bounded temporary storage, process, CPU, address space and output limits and a 15-second deadline. Container isolation shares a kernel; use a dedicated VM for untrusted tenants.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:de67667b8ef544285518e151159f5b339c1fea664c27653530f4baaab9691fb6 -->
+
+LibreChat's native Agent Code API uses its own session, file and sandbox services (`LIBRECHAT_CODE_BASEURL`, `LIBRECHAT_CODE_API_KEY`); do not point it at the document route. This workspace offers a separate local Python action for trusted signed-in users. Production Compose leaves this action disabled. It runs document parsing and export in a separate offline container without provider credentials or upload volumes. Local development without `CV_DOCUMENT_SOCKET` runs the document helper as the API user.
+
+For trusted local use only, create a dedicated worker account with a separate rootless Docker daemon and enforced cgroup limits. As that account, build `docker build -f scripts/Dockerfile.interpreter -t librechat-cv-python:local .` and run `node scripts/cv-worker.cjs python /run/cv-python/jobs.sock` with DOCKER_HOST pointing to its daemon. Use a private setgid directory owned by the worker, with group traversal only for the API. Remove stale sockets only after stopping the worker. Give the API access to the jobs socket only and set `CV_INTERPRETER_SOCKET=/run/cv-python/jobs.sock` and `CV_ENABLE_PYTHON=true`. Never give LibreChat Docker access or run the interpreter directly on the host.
+
+The only data passed to a new job is the draft as `text` and the submitted code. No automatic execution of AI output. The container has no network or host mounts, a read-only root, bounded temporary storage, process, CPU, address space and output limits and a 15-second deadline. Container isolation shares a kernel; use a dedicated VM for untrusted tenants.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Use `print()` for text to review and export. CSV/XLSX rows are tab separated after import. To make a downloadable chart:
 

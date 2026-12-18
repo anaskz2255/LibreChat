@@ -154,13 +154,27 @@ test('real document response and extraction through worker', async () => {
 test(
   'isolated Python transforms data and returns a chart',
   { skip: process.env.TEST_CV_DOCKER !== 'true' },
-  async () => {
+  async (t) => {
     process.env.CV_ENABLE_PYTHON = 'true';
+    const server = require('./cv-worker.cjs').worker('python');
+    const socket = '/tmp/cv-python-' + process.pid + '.sock';
+    await new Promise((resolve) => server.listen(socket, resolve));
+    process.env.CV_INTERPRETER_SOCKET = socket;
+    t.after(() => {
+      server.close();
+      delete process.env.CV_INTERPRETER_SOCKET;
+      delete process.env.CV_ENABLE_PYTHON;
+    });
     const code = `import os, resource
 assert os.getuid() == 65534
 assert 'PIROUTER_API_KEY' not in os.environ
 assert resource.getrlimit(resource.RLIMIT_AS)[1] == 384 * 1024**2
 assert resource.getrlimit(resource.RLIMIT_NPROC)[1] == 1
+from pathlib import Path
+cgroup = Path('/sys/fs/cgroup')
+if (cgroup / 'cgroup.controllers').exists():
+    assert int((cgroup / 'memory.max').read_text()) <= 512 * 1024**2
+    assert int((cgroup / 'pids.max').read_text()) <= 32
 import matplotlib.pyplot as plt
 values = list(map(int, text.split(',')))
 print(sum(values))
@@ -294,5 +308,94 @@ test('rejects incompatible lines before rendering or attaching either format', a
     });
     assert.equal(result.status, 422);
     assert.deepEqual(result.data.issues, [{ line: 2, reason: 'columns' }]);
+  }
+});
+
+test('normalizes long whitespace and prefixed CV headings within individual lines', async () => {
+  const result = await invoke({
+    action: 'analyse',
+    text: ' '.repeat(30000) + 'x\n # Work Experience:\n Education\nTechnical Skills',
+    job,
+  });
+  assert.deepEqual(result.data.sections, []);
+});
+
+test('matches Python line counts at the Unicode newline boundary', () => {
+  const { cvExportIssues } = require('librechat-data-provider');
+  const text = 'line\u0085'.repeat(2500);
+  assert.deepEqual(cvExportIssues(text), []);
+  assert.deepEqual(cvExportIssues(text + 'extra'), [{ line: 2501, reason: 'lines' }]);
+});
+
+test('applies custom endpoint rates to reservations and charges and forwards transaction settings', async (t) => {
+  process.env.CEREBRAS_API_KEY = 'synthetic';
+  const rates = [],
+    charges = [];
+  const limited = cvHandler(process.cwd(), undefined, {
+    ...accounting,
+    getMultiplier: (params) => {
+      rates.push(params.endpointTokenConfig);
+      return params.endpointTokenConfig?.[params.model]?.[params.tokenType] ?? 1;
+    },
+    reserveBalance: async ({ amount }) => ({ reserved: amount === 0, balance: 0 }),
+    createTransaction: async (tx) => charges.push(tx),
+  });
+  t.mock.method(global, 'fetch', async () =>
+    Response.json({
+      usage: { prompt_tokens: 3, completion_tokens: 4 },
+      choices: [{ finish_reason: 'stop', message: { content: 'draft' } }],
+    }),
+  );
+  const tokenConfig = { 'gpt-oss-120b': { prompt: 0, completion: 0 } };
+  const config = {
+    endpoints: { custom: [{ ...endpoints.custom[1], tokenConfig }] },
+    balance: { enabled: true },
+    transactions: { enabled: false },
+  };
+  const request = { ...assist, model: 'Cerebras:gpt-oss-120b' };
+  assert.equal((await invoke(request, undefined, limited, config)).status, 200);
+  assert.deepEqual(rates, [tokenConfig, tokenConfig]);
+  assert.deepEqual(
+    charges.map((tx) => tx.endpointTokenConfig),
+    [tokenConfig, tokenConfig],
+  );
+  assert.equal(charges[0].transactions.enabled, true);
+  config.balance.enabled = false;
+  assert.equal((await invoke(request, undefined, limited, config)).status, 200);
+  assert.equal(charges[2].transactions.enabled, false);
+});
+
+test('document socket round trips both formats and never accepts interpreter requests', async (t) => {
+  const server = require('./cv-worker.cjs').worker('documents');
+  const socket = '/tmp/cv-docs-' + process.pid + '.sock';
+  await new Promise((resolve) => server.listen(socket, resolve));
+  t.after(() => {
+    server.close();
+    delete process.env.CV_DOCUMENT_SOCKET;
+    delete process.env.CV_INTERPRETER_SOCKET;
+    delete process.env.CV_ENABLE_PYTHON;
+  });
+  process.env.CV_DOCUMENT_SOCKET = socket;
+  process.env.CV_ENABLE_PYTHON = 'true';
+  const request = { action: 'python', code: 'print(text)', text };
+  assert.equal((await invoke(request)).status, 403);
+  process.env.CV_INTERPRETER_SOCKET = socket;
+  assert.notEqual((await invoke(request)).status, 200);
+  for (const format of ['pdf', 'docx']) {
+    const result = await invoke({
+      action: 'export',
+      text,
+      template: 'Executive',
+      page: 'Letter',
+      approved: true,
+      format,
+    });
+    assert.equal(result.status, 200);
+    const extracted = await invoke({
+      action: 'extract',
+      kind: format,
+      data: result.data.toString('base64'),
+    });
+    assert.match(extracted.data.text, /KYC reviews/);
   }
 });

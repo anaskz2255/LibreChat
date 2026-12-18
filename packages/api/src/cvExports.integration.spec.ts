@@ -100,3 +100,37 @@ it('rejects foreign, temporary, and wrong-conversation targets before generating
   expect(render).not.toHaveBeenCalled();
   expect(saveBuffer).not.toHaveBeenCalled();
 });
+
+it('fences stale message writes while both exports are published concurrently', async () => {
+  const target = await seed();
+  const publish = publisher();
+  const before = await models.Message.findOne(target).orFail();
+  const version = before.get('__v');
+  await Promise.all([
+    publish(req, user, target, 'pdf', render),
+    publish(req, user, target, 'docx', render),
+  ]);
+  const stale = await models.Message.updateOne(
+    { ...target, __v: version },
+    { $set: { attachments: [] } },
+  );
+  expect(stale.matchedCount).toBe(0);
+  const stored = await models.Message.findOne(target).orFail();
+  expect(stored.get('__v')).toBe(version + 2);
+  expect(stored.attachments).toHaveLength(2);
+});
+
+it('excludes temporary legacy replies with a future expiry but accepts permanent legacy replies', async () => {
+  const target = await seed();
+  const publish = publisher();
+  await models.Message.collection.updateOne(target, {
+    $unset: { isTemporary: '' },
+    $set: { expiredAt: new Date(Date.now() + 3600000) },
+  });
+  expect(await publish(req, user, target, 'pdf', render)).toBeNull();
+  await models.Message.collection.updateOne(target, { $set: { isTemporary: null } });
+  expect(await publish(req, user, target, 'docx', render)).toBeNull();
+  expect(render).not.toHaveBeenCalled();
+  await models.Message.collection.updateOne(target, { $unset: { isTemporary: '', expiredAt: '' } });
+  expect(await publish(req, user, target, 'pdf', render)).toBeTruthy();
+});

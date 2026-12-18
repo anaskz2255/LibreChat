@@ -68,7 +68,7 @@ def generate_docx(content: dict, output: Path) -> Path:
 
     contact_parts = [
         str(contact.get(key)).strip()
-        for key in ("location", "phone", "email")
+        for key in dict.fromkeys(["location", "phone", "email", *contact])
         if str(contact.get(key) or "").strip()
     ]
     if contact_parts:
@@ -116,12 +116,16 @@ def generate_pdf(content: dict, output: Path) -> Path:
         title=f"{name} CV",
         author=name,
     )
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    for font in ("DejaVuSans", "DejaVuSans-Bold"):
+        pdfmetrics.registerFont(TTFont(font, font + ".ttf"))
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
         name="CVName",
         parent=styles["Title"],
         alignment=TA_LEFT,
-        fontName="Helvetica-Bold",
+        fontName="DejaVuSans-Bold",
         fontSize=20,
         leading=24,
         spaceAfter=4,
@@ -129,7 +133,7 @@ def generate_pdf(content: dict, output: Path) -> Path:
     styles.add(ParagraphStyle(
         name="CVHeading",
         parent=styles["Heading1"],
-        fontName="Helvetica-Bold",
+        fontName="DejaVuSans-Bold",
         fontSize=11,
         leading=14,
         textColor=colors.HexColor("#263238"),
@@ -139,7 +143,7 @@ def generate_pdf(content: dict, output: Path) -> Path:
     styles.add(ParagraphStyle(
         name="CVBody",
         parent=styles["BodyText"],
-        fontName="Helvetica",
+        fontName="DejaVuSans",
         fontSize=9,
         leading=12,
         spaceAfter=2,
@@ -151,7 +155,7 @@ def generate_pdf(content: dict, output: Path) -> Path:
 
     contact_parts = [
         str(contact.get(key)).strip()
-        for key in ("location", "phone", "email")
+        for key in dict.fromkeys(["location", "phone", "email", *contact])
         if str(contact.get(key) or "").strip()
     ]
     if contact_parts:
@@ -174,7 +178,7 @@ def generate_pdf(content: dict, output: Path) -> Path:
             [ListItem(Paragraph(escape(item), styles["CVBody"])) for item in clean_items],
             bulletType="bullet",
             leftIndent=8 * mm,
-            bulletFontName="Helvetica",
+            bulletFontName="DejaVuSans",
             bulletFontSize=5,
         ))
 

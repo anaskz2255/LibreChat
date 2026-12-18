@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import axios from 'axios';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { extractEnvVariable, envVarRegex, cvExportIssues } from 'librechat-data-provider';
@@ -7,7 +8,8 @@ import type { RequestHandler, Response } from 'express';
 import type { CheckBalanceDeps, BalanceReservation } from './middleware/checkBalance';
 import type { CVExportPublisher } from './cvExports';
 import type { ServerRequest } from './types/http';
-import { getBalanceConfig, getCustomEndpointConfig } from './app/config';
+import { getBalanceConfig, getCustomEndpointConfig, getTransactionsConfig } from './app/config';
+import { resolveCustomBillingConfigSync } from './agents/usage';
 import { checkBalance } from './middleware/checkBalance';
 import { isUserProvided } from './utils';
 import { cvSkills } from './cvSkills';
@@ -81,14 +83,17 @@ function assessCV(draft: string, description: string) {
   const terms = Array.from(tokens(description));
   const missing = terms.filter((t) => !facts.has(t));
   const matched = terms.filter((t) => facts.has(t));
-  const sections = ['experience', 'education', 'skills'].filter(
-    (s) => !new RegExp(`^\\s*#?\\s*(?:\\w+\\s+){0,2}${s}[: ]*$`, 'im').test(draft),
+  const lines = draft.split(/[\r\n\u2028\u2029]/u);
+  const headings = new Set<string>();
+  for (const line of lines) {
+    const normalized = line.trim().replace(/^#/, '').trimStart().replace(/\s+/gu, ' ');
+    const match = /^(?:\w+ ){0,2}(experience|education|skills)[: ]*$/i.exec(normalized);
+    if (match) headings.add(match[1].toLowerCase());
+  }
+  const sections = ['experience', 'education', 'skills'].filter((name) => !headings.has(name));
+  const weak = lines.filter((s) =>
+    /\b(responsible for|duties included|helped with|worked on|assisted with)\b/i.test(s),
   );
-  const weak = draft
-    .split('\n')
-    .filter((s) =>
-      /\b(responsible for|duties included|helped with|worked on|assisted with)\b/i.test(s),
-    );
   return {
     matched,
     missing,
@@ -123,30 +128,26 @@ function run(command: string, args: string[], input: unknown, env: NodeJS.Proces
   });
 }
 
-async function runCVPython(input: { text: string; code: string }) {
-  const result = await run(
-    'docker',
-    [
-      'run',
-      '--pull=never',
-      '--rm',
-      '-i',
-      '--network=none',
-      '--read-only',
-      '--cap-drop=ALL',
-      '--security-opt=no-new-privileges',
-      // Hard limits also work on hosts without delegated cgroup controllers.
-      '--ulimit=cpu=12:12',
-      '--ulimit=fsize=5242880:5242880',
-      '--ulimit=nofile=64:64',
-      '--log-driver=none',
-      '--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=32m',
-      '--user=65534:65534',
-      'librechat-cv-python:local',
-    ],
-    input,
-    { PATH: process.env.PATH, DOCKER_HOST: process.env.DOCKER_HOST },
-  );
+async function requestWorker(socketPath: string, input: unknown): Promise<Buffer> {
+  const response = await axios.post<Buffer>('http://localhost/', input, {
+    socketPath,
+    proxy: false,
+    maxRedirects: 0,
+    timeout: 22000,
+    signal: AbortSignal.timeout(23000),
+    maxContentLength: 5 * 1024 * 1024,
+    responseType: 'arraybuffer',
+  });
+  return response.data;
+}
+
+function interpreterSocket() {
+  const socket = process.env.CV_INTERPRETER_SOCKET;
+  return process.env.CV_ENABLE_PYTHON === 'true' && socket?.startsWith('/') ? socket : undefined;
+}
+
+async function runCVPython(socket: string, input: { text: string; code: string }) {
+  const result = await requestWorker(socket, input);
   // stdout is untrusted, including when code writes directly to the file descriptor.
   return z
     .object({
@@ -182,7 +183,7 @@ function cvConnection(config: AppConfig | undefined, name: 'PiRouter' | 'Cerebra
   if (!key || envVarRegex.test(key) || isUserProvided(key)) {
     throw new CVRequestError(503);
   }
-  return { url: baseURL + '/chat/completions', key };
+  return { url: baseURL + '/chat/completions', key, endpoint };
 }
 
 async function complete(
@@ -195,7 +196,8 @@ async function complete(
   data: unknown,
   review = false,
 ) {
-  const { url, key } = cvConnection(req.config, name, model);
+  const { url, key, endpoint } = cvConnection(req.config, name, model);
+  const endpointTokenConfig = resolveCustomBillingConfigSync(endpoint);
   const messages = [
     {
       role: 'system',
@@ -218,7 +220,19 @@ async function complete(
         try {
           held.push(
             await checkBalance(
-              { req, res, txData: { user, model, endpoint: name, valueKey, tokenType, amount } },
+              {
+                req,
+                res,
+                txData: {
+                  user,
+                  model,
+                  endpoint: name,
+                  valueKey,
+                  tokenType,
+                  amount,
+                  endpointTokenConfig,
+                },
+              },
               {
                 ...usage,
                 getMultiplier: (params) =>
@@ -270,7 +284,8 @@ async function complete(
         rawAmount: -tokens,
         inputTokenCount: promptTokens,
         balance,
-        transactions: { enabled: true },
+        endpointTokenConfig,
+        transactions: getTransactionsConfig(req.config),
       });
     }
     const choice = result?.choices?.[0];
@@ -300,7 +315,7 @@ export const cvCatalog: RequestHandler = (req, res) => {
   res.set('Cache-Control', 'no-store').json({
     skills: cvSkills,
     templates: templatesKeys(),
-    python: process.env.CV_ENABLE_PYTHON === 'true',
+    python: Boolean(interpreterSocket()),
     ai: piRouterModels.length > 0 || allowedCerebras.length > 0,
     piRouterModels,
     cerebrasModels: allowedCerebras,
@@ -336,11 +351,12 @@ export function cvHandler(
         return;
       }
       if (input.action === 'python') {
-        if (process.env.CV_ENABLE_PYTHON !== 'true') {
+        const socket = interpreterSocket();
+        if (!socket) {
           res.sendStatus(403);
           return;
         }
-        res.json(await runCVPython(input));
+        res.json(await runCVPython(socket, input));
         return;
       }
       if (input.action === 'assist') {
@@ -375,13 +391,16 @@ export function cvHandler(
         res.json({ draft, review });
         return;
       }
+      const socket = process.env.CV_DOCUMENT_SOCKET;
       const worker = (payload: unknown) =>
-        run(
-          process.env.CV_PYTHON || 'python3',
-          ['-I', join(root, 'scripts/cv_workspace.py')],
-          payload,
-          { PATH: process.env.PATH, LANG: 'C.UTF-8' },
-        );
+        socket
+          ? requestWorker(socket, payload)
+          : run(
+              process.env.CV_PYTHON || 'python3',
+              ['-I', join(root, 'scripts/cv_workspace.py')],
+              payload,
+              { PATH: process.env.PATH, LANG: 'C.UTF-8' },
+            );
       if (input.action === 'extract') {
         res.json(JSON.parse((await worker(input)).toString()));
         return;

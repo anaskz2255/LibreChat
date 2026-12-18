@@ -14,10 +14,11 @@ GENERATOR = ROOT / "scripts" / "cv_document_generator.py"
 def main() -> int:
     content = {
         "filename_stem": "sample-uae-cv",
-        "name": "Sample Candidate",
+        "name": "Sample Candidate Жанна",
         "target_role": "Compliance & KYC Analyst",
         "contact": {
             "location": "Dubai, UAE",
+            "linkedin": "example.com/profile",
             "phone": "+971 000 000 000",
             "email": "sample@example.com",
         },
@@ -65,6 +66,17 @@ def main() -> int:
             paragraph.text
             for paragraph in document.paragraphs
         )
+        for phrase in ("Жанна", "example.com/profile"):
+            assert phrase in text and phrase in docx_text
+        assert any("/FontFile2" in font.get_object()["/FontDescriptor"]
+                   for font in page["/Resources"]["/Font"].values()
+                   if "/FontDescriptor" in font.get_object())
+        report = output / "workflow.json"
+        report.write_text("previous", encoding="utf-8")
+        subprocess.run([sys.executable, str(ROOT / "scripts/cv_workflow.py"),
+                        "--approved-json", str(input_file), "--output-dir", directory],
+                       check=True, env={}, capture_output=True)
+        assert report.read_text(encoding="utf-8") == "previous"
         assert "Sample Candidate" in docx_text
         assert "Professional Experience" in docx_text
         assert "<methods>" in docx_text

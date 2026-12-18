@@ -12,7 +12,9 @@
  * metadata from the replica-set handshake. The driver and database are real.
  */
 const memoryDriver = globalThis[Symbol.for('librechat.test.mongoDriver')];
-jest.doMock(memoryDriver.path, memoryDriver.load);
+if (memoryDriver) {
+  jest.doMock(memoryDriver.path, memoryDriver.load);
+}
 
 const key = Symbol.for('librechat.test.mongo');
 const started = new Set();

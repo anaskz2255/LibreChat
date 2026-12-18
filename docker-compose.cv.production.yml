@@ -41,6 +41,7 @@ services:
       CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
       CONFIG_PATH: /app/config/pirouter.yaml
       CV_ENABLE_PYTHON: 'false'
+      CV_DOCUMENT_SOCKET: /run/cv/documents.sock
       DEBUG_LOGGING: 'false'
       DEBUG_CONSOLE: 'false'
       DEBUG_OPENAI: 'false'
@@ -49,12 +50,34 @@ services:
       MONGO_URI: mongodb://mongodb:27017/LibreChat
     networks: [default, database]
     depends_on:
+      documents:
+        condition: service_healthy
       mongodb:
         condition: service_healthy
     volumes:
+      - worker:/run/cv:ro
       - uploads:/app/uploads
       - images:/app/client/public/images
       - data:/app/data
+  documents:
+    build:
+      context: .
+      dockerfile: scripts/Dockerfile.documents
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1280m
+    cpus: 1.5
+    pids_limit: 48
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=32m']
+    volumes:
+      - worker:/run/cv
+    healthcheck:
+      test: ['CMD', 'test', '-S', '/run/cv/documents.sock']
+      interval: 5s
+      retries: 10
   mongodb:
     image: docker.io/library/mongo:8.0.20
     restart: unless-stopped
@@ -70,6 +93,7 @@ networks:
   database:
     internal: true
 volumes:
+  worker:
   db:
   uploads:
   images:

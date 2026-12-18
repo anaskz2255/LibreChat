@@ -173,7 +173,7 @@ def stage_prompt(stage: str, cv_text: str, job_text: str, previous: str) -> str:
         "matcher": "Compare the CV facts with the supplied job description. Label each requirement supported, partially supported, not evidenced, or unclear. Do not invent experience.",
         "rewrite": "Rewrite only supported, factually accurate CV content for a professional UAE-market CV. Preserve all dates and scope. Return structured JSON.",
         "verify": "Verify every claim against the source CV and the previous stages. Remove unsupported claims, preserve uncertainty, and return structured JSON.",
-        "format": "Convert the approved CV content into structured JSON with keys name, target_role, contact, summary, experience, education, certifications, skills, and filename_stem. Do not change facts.",
+        "format": "Convert the approved CV content into structured JSON with keys name, target_role, contact (string values such as location, phone, email, linkedin and website), summary, experience, education, certifications, skills, and filename_stem. Do not change facts.",
         "quality": "Perform a final A4-document quality check for factual accuracy, heading consistency, ATS readability, and no invented details. Return only the final structured JSON.",
     }
     return (
@@ -187,30 +187,33 @@ def stage_prompt(stage: str, cv_text: str, job_text: str, previous: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run an authenticated, staged CV workflow")
-    parser.add_argument("--cv", required=True, type=Path)
+    parser.add_argument("--cv", type=Path)
     parser.add_argument("--job", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--approved-json", type=Path)
     args = parser.parse_args()
 
-    cv_text = args.cv.read_text(encoding="utf-8")
-    job_text = args.job.read_text(encoding="utf-8") if args.job else ""
-    previous = ""
-    stage_outputs = {}
-
-    for stage, label in STAGES:
-        model, caller = resolve_provider(stage)
-        output = caller(model, stage_prompt(stage, cv_text, job_text, previous))
-        stage_outputs[stage] = {"label": label, "model": model, "output": output}
-        previous = output
-
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    draft_path = args.output_dir / "draft-cv.json"
-    workflow_path = args.output_dir / "workflow.json"
-    workflow_path.write_text(
-        json.dumps(stage_outputs, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    if not args.approved_json:
+        if not args.cv:
+            parser.error('--cv is required unless --approved-json is supplied')
+        cv_text = args.cv.read_text(encoding="utf-8")
+        job_text = args.job.read_text(encoding="utf-8") if args.job else ""
+        previous = ""
+        stage_outputs = {}
+
+        for stage, label in STAGES:
+            model, caller = resolve_provider(stage)
+            output = caller(model, stage_prompt(stage, cv_text, job_text, previous))
+            stage_outputs[stage] = {"label": label, "model": model, "output": output}
+            previous = output
+
+        draft_path = args.output_dir / "draft-cv.json"
+        workflow_path = args.output_dir / "workflow.json"
+        workflow_path.write_text(
+            json.dumps(stage_outputs, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
     if args.approved_json:
         content_path = args.approved_json
         try:
@@ -251,7 +254,7 @@ def main() -> int:
         raise ProviderError("Document generator returned invalid JSON") from error
     print(json.dumps({
         "output_dir": str(args.output_dir),
-        "workflow": str(args.output_dir / "workflow.json"),
+        "workflow": None,
         "pdf": generated_files["pdf"],
         "docx": generated_files["docx"],
     }))

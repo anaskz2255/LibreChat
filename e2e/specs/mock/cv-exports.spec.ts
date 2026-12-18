@@ -36,11 +36,36 @@ test('approved document exports download from the same reply after reload', asyn
       workspace.getByRole('checkbox', { name: 'Attach to the latest reply in this chat' }),
     ).toBeChecked();
     await expect(workspace.getByRole('button', { name: 'Create PDF' })).toBeDisabled();
+    let finishUpload!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      finishUpload = resolve;
+    });
+    await page.route('**/api/cv', async (route) => {
+      if (
+        route.request().method() === 'POST' &&
+        route.request().postDataJSON().action === 'extract'
+      ) {
+        await hold;
+      }
+      await route.continue();
+    });
+    const upload = page.waitForRequest(
+      (request) => request.url().endsWith('/api/cv') && request.method() === 'POST',
+    );
     await workspace.locator('input[type="file"]').setInputFiles({
       name: 'wide.csv',
       mimeType: 'text/csv',
       buffer: Buffer.from(Array(11).fill('cell').join(',')),
     });
+    await upload;
+    await workspace.getByRole('button', { name: 'Close' }).click();
+    const catalog = page.waitForResponse(
+      (response) => response.url().endsWith('/api/cv') && response.request().method() === 'GET',
+    );
+    await page.getByRole('button', { name: 'CV & documents' }).click();
+    await (await catalog).finished();
+    await expect(workspace.getByRole('textbox', { name: 'Editable draft' })).toBeDisabled();
+    finishUpload();
     await expect(workspace.getByRole('status')).toContainText('Line 1: reduce to 10 cells');
     await expect(workspace.getByRole('checkbox', { name: /approve this draft/ })).toBeDisabled();
     await expect(workspace.getByRole('button', { name: 'Create DOCX' })).toBeDisabled();

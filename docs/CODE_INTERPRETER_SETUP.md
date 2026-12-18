@@ -15,7 +15,15 @@ feature because execution is an untrusted-code boundary.
 - Generate and store a strong Code API key and bridge token.
 - Terminate HTTPS at a reverse proxy in front of LibreChat and Code API.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:db0e3301990a11e211d08899d78295a4b4d9789ba029a7b0dfd0b88886cc69f5 -->
+
 ## LibreChat environment
+
+Before enabling JWT, set `CODEAPI_JWT_PRIVATE_KEY_BASE64` in LibreChat's backend secret store to the base64 encoding of the private signing key PEM. Configure the matching public verification key on the Code API. Keep the signing key out of the worker and repository.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```dotenv
 LIBRECHAT_CODE_API_KEY=<generated-secret>

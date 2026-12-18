@@ -54,7 +54,8 @@ export default function CVWorkspace({
   const [approved, setApproved] = useState(false);
   const [saveToChat, setSaveToChat] = useState(true);
   const [attached, setAttached] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(0);
+  const busy = pending > 0;
   const [error, setError] = useState('');
   const [report, setReport] = useState<Report>();
   const [chart, setChart] = useState<string>();
@@ -92,13 +93,13 @@ export default function CVWorkspace({
   async function perform(task: () => Promise<void>, failure: string) {
     setError('');
     setAttached(false);
-    setBusy(true);
+    setPending((count) => count + 1);
     try {
       await task();
     } catch {
       setError(failure);
     } finally {
-      setBusy(false);
+      setPending((count) => count - 1);
     }
   }
   function open() {

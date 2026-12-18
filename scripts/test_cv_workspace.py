@@ -61,6 +61,29 @@ class WorkspaceTest(unittest.TestCase):
             self.assertIn('cell00', result)
             self.assertIn('cell10', result)
 
+    def test_docx_stories_and_printer_settings(self):
+        import zipfile
+        doc = Document()
+        doc.sections[0].header.paragraphs[0].text = 'Header contact'
+        doc.sections[0].footer.paragraphs[0].text = 'Footer website'
+        doc.add_section()
+        cell = doc.add_table(1, 1).cell(0, 0)
+        cell.text = 'Before'
+        cell.add_table(1, 1).cell(0, 0).text = 'Nested education'
+        cell.add_paragraph('After')
+        data = io.BytesIO()
+        doc.save(data)
+        with zipfile.ZipFile(data, 'a') as archive:
+            archive.writestr('word/printerSettings/printerSettings1.bin', b'printer')
+        result = read('docx', data.getvalue())
+        self.assertEqual(result.count('Header contact'), 1)
+        self.assertEqual(result.count('Footer website'), 1)
+        self.assertRegex(result, r'Before\s+Nested education\s+After')
+        with zipfile.ZipFile(data, 'a') as archive:
+            archive.writestr('word/vbaProject.BIN', b'blocked')
+        with self.assertRaises(ValueError):
+            read('docx', data.getvalue())
+
     def test_invalid(self):
         with self.assertRaises(ValueError):
             render(dict(self.job, approved=False, format='pdf'))

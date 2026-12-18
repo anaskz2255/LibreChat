@@ -5230,7 +5230,7 @@ export function createMessageMethods(
       conversationId,
       messageId,
       isCreatedByUser: false,
-      isTemporary: { $ne: true },
+      $and: [{ $or: [{ isTemporary: false }, { isTemporary: null, expiredAt: null }] }],
       unfinished: { $ne: true },
       error: { $ne: true },
       playgroundOrigin: { $ne: true },
@@ -5266,7 +5266,7 @@ export function createMessageMethods(
     await holdFiles(mongoose, [file.file_id], target, holder);
     const result = await Message.updateOne(
       cvReplyFilter(target),
-      { $addToSet: { attachments: { ...file, context: FileContext.cv_export } } },
+      { $addToSet: { attachments: { ...file, context: FileContext.cv_export } }, $inc: { __v: 1 } },
       { timestamps: false },
     );
     return result.matchedCount === 1;

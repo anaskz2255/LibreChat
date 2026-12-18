@@ -14,7 +14,7 @@ router.use(requireJwtAuth, checkBan);
 router.get('/', strictConfigMiddleware, cvCatalog);
 router.post(
   '/',
-  (req, res, next) => (req.body?.action === 'assist' ? messageUserLimiter(req, res, next) : next()),
+  messageUserLimiter,
   strictConfigMiddleware,
   cvHandler(
     paths.root,

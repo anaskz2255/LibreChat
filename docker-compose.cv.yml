@@ -7,24 +7,51 @@ services:
       - '127.0.0.1:${PORT:-3080}:${PORT:-3080}'
     env_file: ${CV_ENV_FILE:-.env}
     environment:
+      PORT: '${PORT:-3080}'
       HOST: 0.0.0.0
       TRUST_PROXY: "0"
       MONGO_URI: mongodb://mongodb:27017/LibreChat
       CONFIG_PATH: /app/config/pirouter.yaml
       CV_ENABLE_PYTHON: 'false'
+      CV_DOCUMENT_SOCKET: /run/cv/documents.sock
       SEARCH: 'false'
       SCHEDULES_SINGLE_PROCESS: 'true'
-    depends_on: [mongodb]
+    depends_on:
+      mongodb:
+        condition: service_started
+      documents:
+        condition: service_healthy
     volumes:
+      - worker:/run/cv:ro
       - uploads:/app/uploads
       - images:/app/client/public/images
       - data:/app/data
+  documents:
+    build:
+      context: .
+      dockerfile: scripts/Dockerfile.documents
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1280m
+    cpus: 1.5
+    pids_limit: 48
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=32m']
+    volumes:
+      - worker:/run/cv
+    healthcheck:
+      test: ['CMD', 'test', '-S', '/run/cv/documents.sock']
+      interval: 5s
+      retries: 10
   mongodb:
     image: docker.io/library/mongo:8.0.20
     restart: unless-stopped
     volumes:
       - db:/data/db
 volumes:
+  worker:
   uploads:
   images:
   data:

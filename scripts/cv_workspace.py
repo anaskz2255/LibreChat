@@ -22,18 +22,36 @@ def extract(kind, encoded):
         with zipfile.ZipFile(stream) as archive:
             if len(archive.infolist()) > 1000 or sum(f.file_size for f in archive.infolist()) > 16000000:
                 raise ValueError
-            if any('..' in f.split('/') or f.startswith('/') or f.endswith('.bin') for f in archive.namelist()):
-                raise ValueError
+            for entry in archive.namelist():
+                if '..' in entry.split('/') or entry.startswith('/') or '\\' in entry:
+                    raise ValueError
+                if entry.lower().endswith('.bin') and not re.fullmatch(
+                    r'(?:word|xl)/printerSettings/printerSettings[0-9]+\.bin', entry
+                ):
+                    raise ValueError
     if kind == 'docx':
         from docx import Document
         from docx.table import Table
-        lines = []
-        for item in Document(stream).iter_inner_content():
-            if isinstance(item, Table):
-                lines.extend('\t'.join(c.text for c in row.cells) for row in item.rows)
-            else:
-                lines.append(item.text)
-        text = '\n'.join(lines)
+        def contents(container, depth=0):
+            if depth > 24:
+                raise ValueError
+            for item in container.iter_inner_content():
+                if isinstance(item, Table):
+                    for row in item.rows:
+                        yield '\t'.join('\n'.join(contents(cell, depth+1)).strip('\n')
+                                        for cell in row.cells)
+                else:
+                    yield item.text
+
+        doc = Document(stream)
+        def stories(kind):
+            for section in doc.sections:
+                for prefix in ('', 'first_page_', 'even_page_'):
+                    story = getattr(section, prefix + kind)
+                    if not story.is_linked_to_previous:
+                        yield from contents(story)
+
+        text = '\n'.join([*stories('header'), *contents(doc), *stories('footer')])
     elif kind == 'pdf':
         from pypdf import PdfReader
         if not raw.startswith(b'%PDF-'):

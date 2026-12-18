@@ -207,3 +207,23 @@ test('every image the repo pulls in a compose file or Dockerfile names its regis
     'Podman cannot resolve these short names; add the registry host',
   );
 });
+
+test('CV profiles isolate document processing and keep execution disabled', () => {
+  for (const file of ['docker-compose.cv.yml', 'docker-compose.cv.production.yml']) {
+    const {api, documents} = load(readFileSync(root + file, 'utf8')).services;
+    assert.equal(api.environment.CV_ENABLE_PYTHON, 'false');
+    assert.equal(api.environment.CV_DOCUMENT_SOCKET, '/run/cv/documents.sock');
+    assert.equal(api.depends_on.documents.condition, 'service_healthy');
+    assert.ok(api.volumes.includes('worker:/run/cv:ro'));
+    assert.deepEqual(documents.volumes, ['worker:/run/cv']);
+    assert.equal(documents.network_mode, 'none');
+    assert.equal(documents.read_only, true);
+    assert.equal(documents.env_file, undefined);
+    assert.equal(documents.environment, undefined);
+    assert.ok(documents.mem_limit && documents.pids_limit && documents.cpus);
+    if (file === 'docker-compose.cv.yml') {
+      const port = api.environment.PORT;
+      assert.equal(api.ports[0], `127.0.0.1:${port}:${port}`);
+    }
+  }
+});
