@@ -40,7 +40,7 @@ jobs:
       - run: TEST_CV_DOCKER=true node --test scripts/test-cv-api.cjs
       - run: node --test scripts/check-pirouter.test.mjs
       - uses: ./.github/actions/mongodb-binary
-      - run: npm exec -w @librechat/api -- jest --runInBand cvExports.integration.spec.ts
+      - run: npm exec -w @librechat/api -- jest --runInBand cvBilling.integration.spec.ts cvExports.integration.spec.ts
       - run: npx playwright install --with-deps chromium
       - name: Download approved CV attachments after reload
         env:

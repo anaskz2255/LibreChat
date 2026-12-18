@@ -198,7 +198,12 @@ async function complete(
   review = false,
 ) {
   const { url, key, endpoint } = cvConnection(req.config, name, model);
-  const endpointTokenConfig = resolveCustomBillingConfigSync(endpoint);
+  // Keep the pricing inputs shared between the credit hold and the final charge.
+  const pricing = {
+    model,
+    valueKey: usage.getValueKey(model, name),
+    endpointTokenConfig: resolveCustomBillingConfigSync(endpoint),
+  };
   const messages = [
     {
       role: 'system',
@@ -209,7 +214,6 @@ async function complete(
   const maxCompletionTokens = 6000;
   // A byte-based bound avoids under-reserving for unknown provider tokenizers.
   const promptBudget = Buffer.byteLength(JSON.stringify(messages)) + 64;
-  const valueKey = usage.getValueKey(model, name);
   const balance = getBalanceConfig(req.config) ?? undefined;
   const held: BalanceReservation[] = [];
   try {
@@ -225,13 +229,11 @@ async function complete(
                 req,
                 res,
                 txData: {
+                  ...pricing,
                   user,
-                  model,
                   endpoint: name,
-                  valueKey,
                   tokenType,
                   amount,
-                  endpointTokenConfig,
                 },
               },
               {
@@ -277,15 +279,13 @@ async function complete(
       ['completion', amount(result?.usage?.completion_tokens, maxCompletionTokens)],
     ] as const) {
       await usage.createTransaction({
+        ...pricing,
         user,
-        model,
         context: 'cv_assist',
-        valueKey,
         tokenType,
         rawAmount: -tokens,
         inputTokenCount: promptTokens,
         balance,
-        endpointTokenConfig,
         transactions: getTransactionsConfig(req.config),
       });
     }
