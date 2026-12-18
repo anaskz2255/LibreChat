@@ -7,6 +7,8 @@ on:
         '**/*CV*',
         'skill/**',
         'config/pirouter.yaml',
+        'requirements-cv.txt',
+        'scripts/Dockerfile.documents',
         'scripts/Dockerfile.interpreter',
         '.github/workflows/cv-workspace.yml',
       ]
