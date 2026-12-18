@@ -103,3 +103,29 @@ describe('message rate limiter violation payload', () => {
     );
   });
 });
+
+it('assigns CV budgets Redis namespaces distinct from message and native file limits', () => {
+  const {
+    createCVLimiters,
+    createFileUsageLimiter,
+    createMessageLimiters,
+  } = require('@librechat/api');
+  mockRateLimit.mockClear();
+  const deps = {
+    env: { FILE_USAGE_USER_MAX: '12', MESSAGE_USER_MAX: '3', CV_ASSIST_USER_MAX: '2' },
+    limiterCache: jest.fn(),
+    logViolation: jest.fn(),
+    denyRequest: jest.fn(),
+  };
+  createCVLimiters(deps);
+  createFileUsageLimiter(deps);
+  createMessageLimiters(deps);
+  expect(deps.limiterCache.mock.calls.map(([namespace]) => namespace)).toEqual([
+    'cv_document_user_limiter',
+    'cv_assist_user_limiter',
+    'file_usage_user_limiter',
+    'message_ip_limiter',
+    'message_user_limiter',
+  ]);
+  expect(mockRateLimit.mock.calls.map(([options]) => options.max)).toEqual([12, 2, 12, 40, 3]);
+});

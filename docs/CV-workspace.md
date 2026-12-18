@@ -85,7 +85,21 @@ The production profile uses a direct `mongodb://` URI without OIDC. The installe
 
 PDF exports use embedded DejaVu for supported scripts and a Japanese CID font for supported Japanese text. Japanese display depends on the PDF viewer’s font substitution; the exporter checks searchable text. Export right-to-left drafts as DOCX because the PDF renderer does not reliably support their shaping and reading order.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:226d2fd2a5d2a0ff38daac5772d0de638f319c3846f377232473ca2b4b198822 -->
+
+### Storage privacy and recovery
+
+For Azure CV attachments, use a private container and disable anonymous blob access at the storage account. The CV upload checks the container's actual access before writing and rejects public containers or missing permission to inspect their properties. Existing public containers are not modified by the application; review their access and any already uploaded files before using them for CVs.
+
+An interrupted export whose write reports success or failure can be reclaimed through normal storage cleanup if no attachment was published. If the API process dies before releasing its provisioning claim, the pending record and write claim remain. Have an operator quiesce the writer and confirm there are no in-flight provider operations before reconciling the pending record and object. Do not clear a claim based only on its age.
+
+Each document worker permits at most one in-flight job per account and two overall. Saturated workers return a retryable 429. CV document and assistance requests use independent per-user counters (`CV_DOCUMENT_USER_MAX`, `CV_DOCUMENT_USER_WINDOW`, `CV_ASSIST_USER_MAX`, and `CV_ASSIST_USER_WINDOW`; windows in minutes).
+
 ## Optional isolated Python
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

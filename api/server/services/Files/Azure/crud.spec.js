@@ -25,7 +25,7 @@ jest.mock('@librechat/api', () => ({
 }));
 
 const { logger } = require('@librechat/data-schemas');
-const { getAzureFileStream, deleteFileFromAzure } = require('./crud');
+const { getAzureFileStream, deleteFileFromAzure, saveBufferToAzure } = require('./crud');
 const { deleteRagFile } = require('@librechat/api');
 
 describe('getAzureFileStream', () => {
@@ -139,4 +139,46 @@ describe('deleteFileFromAzure', () => {
     expect(onDelete).not.toHaveBeenCalled();
     expect(mockDelete).not.toHaveBeenCalled();
   });
+});
+
+describe('private Azure CV writes', () => {
+  it.each(['blob', 'container', 'unreadable', undefined])(
+    'checks access before uploading (%s)',
+    async (access) => {
+      const beforeWrite = jest.fn();
+      const blob = {
+        url: 'https://account.blob.core.windows.net/files/uploads/user/a.pdf',
+        uploadData: jest.fn(),
+      };
+      const createIfNotExists = jest.fn();
+      const getProperties = jest.fn(async () => {
+        if (access === 'unreadable') throw new Error('access properties unavailable');
+        return { blobPublicAccess: access };
+      });
+      mockGetAzureContainerClient.mockResolvedValueOnce({
+        createIfNotExists,
+        getProperties,
+        getBlockBlobClient: () => blob,
+      });
+      const upload = saveBufferToAzure({
+        userId: 'user',
+        fileName: 'a.pdf',
+        basePath: 'uploads',
+        buffer: Buffer.from('pdf'),
+        requirePrivate: true,
+        beforeWrite,
+      });
+      if (access == null) {
+        await expect(upload).resolves.toBe(blob.url);
+        expect(beforeWrite).toHaveBeenCalledWith(blob.url);
+        expect(blob.uploadData).toHaveBeenCalledTimes(1);
+      } else {
+        await expect(upload).rejects.toThrow(/private Azure|unavailable/);
+        expect(beforeWrite).not.toHaveBeenCalled();
+        expect(blob.uploadData).not.toHaveBeenCalled();
+      }
+      expect(createIfNotExists).toHaveBeenCalledWith({ access: undefined });
+      expect(getProperties).toHaveBeenCalledTimes(1);
+    },
+  );
 });

@@ -128,9 +128,10 @@ function run(command: string, args: string[], input: unknown, env: NodeJS.Proces
   });
 }
 
-async function requestWorker(socketPath: string, input: unknown): Promise<Buffer> {
+async function requestWorker(socketPath: string, input: unknown, user?: string): Promise<Buffer> {
   const response = await axios.post<Buffer>('http://localhost/', input, {
     socketPath,
+    headers: user ? { 'X-CV-User': user } : undefined,
     proxy: false,
     maxRedirects: 0,
     timeout: 22000,
@@ -298,7 +299,8 @@ async function complete(
   }
 }
 
-const active = new Set<string>();
+const activeDocuments = new Set<string>();
+const activeAssist = new Set<string>();
 export const cvCatalog: RequestHandler = (req, res) => {
   const available = (name: 'PiRouter' | 'Cerebras', model: string) => {
     try {
@@ -339,6 +341,7 @@ export function cvHandler(
       res.sendStatus(400);
       return;
     }
+    const active = parsed.data.action === 'assist' ? activeAssist : activeDocuments;
     if (active.has(user) || active.size >= 4) {
       res.sendStatus(429);
       return;
@@ -394,7 +397,7 @@ export function cvHandler(
       const socket = process.env.CV_DOCUMENT_SOCKET;
       const worker = (payload: unknown) =>
         socket
-          ? requestWorker(socket, payload)
+          ? requestWorker(socket, payload, user)
           : run(
               process.env.CV_PYTHON || 'python3',
               ['-I', '-B', join(root, 'scripts/cv_workspace.py')],
@@ -424,6 +427,10 @@ export function cvHandler(
       const buffer = await generate();
       res.attachment(`document.${input.format}`).send(buffer);
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 429) {
+        res.sendStatus(429);
+        return;
+      }
       const fallback = input.action === 'assist' ? 502 : 422;
       if (
         input.action === 'export' &&

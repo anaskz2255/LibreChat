@@ -122,6 +122,44 @@ export function createFileUsageLimiter(deps: Dependencies): RateLimitRequestHand
   );
 }
 
+/** CV document and AI requests have separate per-user counters from native features. */
+export function createCVLimiters(deps: Dependencies): {
+  documentLimiter: RateLimitRequestHandler;
+  assistLimiter: RateLimitRequestHandler;
+} {
+  const env = deps.env;
+  const cvDeps = {
+    ...deps,
+    env: {
+      ...env,
+      CV_DOCUMENT_USER_MAX: env.CV_DOCUMENT_USER_MAX ?? env.FILE_USAGE_USER_MAX,
+      CV_DOCUMENT_USER_WINDOW: env.CV_DOCUMENT_USER_WINDOW ?? env.FILE_USAGE_USER_WINDOW,
+      CV_ASSIST_USER_MAX: env.CV_ASSIST_USER_MAX ?? env.MESSAGE_USER_MAX,
+      CV_ASSIST_USER_WINDOW: env.CV_ASSIST_USER_WINDOW ?? env.MESSAGE_USER_WINDOW,
+    },
+  };
+  return {
+    documentLimiter: resource(
+      cvDeps,
+      'CV_DOCUMENT',
+      'user',
+      120,
+      15,
+      ViolationTypes.FILE_UPLOAD_LIMIT,
+      'Too many CV document requests. Try again later',
+    ),
+    assistLimiter: resource(
+      cvDeps,
+      'CV_ASSIST',
+      'user',
+      40,
+      1,
+      ViolationTypes.MESSAGE_LIMIT,
+      'Too many CV assistance requests. Try again later',
+    ),
+  };
+}
+
 export function createMessageLimiters(
   deps: Dependencies & {
     denyRequest: (req: Request, res: Response, details: object) => Promise<unknown>;

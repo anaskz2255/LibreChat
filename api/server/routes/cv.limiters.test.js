@@ -10,12 +10,6 @@ const mockBudget = () => {
     return count < 2 ? next() : res.sendStatus(429);
   };
 };
-jest.mock('~/server/middleware/limiters/messageLimiters', () => ({
-  messageUserLimiter: mockBudget(),
-}));
-jest.mock('~/server/middleware/limiters/uploadLimiters', () => ({
-  createFileUsageLimiter: mockBudget,
-}));
 jest.mock('~/server/middleware', () => ({
   requireJwtAuth: (req, _res, next) => {
     req.user = { id: req.get('X-Test-User') || 'fixture' };
@@ -27,6 +21,7 @@ jest.mock('~/server/middleware/config/app', () => ({
   strictConfigMiddleware: (_req, _res, next) => next(),
 }));
 jest.mock('@librechat/api', () => ({
+  createCVLimiters: () => ({ documentLimiter: mockBudget(), assistLimiter: mockBudget() }),
   cvCatalog: jest.fn(),
   cvHandler: () => mockCVHandler,
   createCVExportPublisher: jest.fn(),
@@ -36,20 +31,25 @@ jest.mock('~/models', () => ({}));
 jest.mock('~/server/utils/getFileStrategy', () => ({}));
 jest.mock('~/server/services/Files/strategies', () => ({}));
 
-it('gives documents a separate budget while sharing the chat budget for assistance', async () => {
+it('keeps CV document and AI quotas independent of chat and native files', async () => {
   const app = express();
   const { requireJwtAuth } = require('~/server/middleware');
-  const { messageUserLimiter } = require('~/server/middleware/limiters/messageLimiters');
+
   app.use(express.json());
   app.use('/cv', require('./cv'));
-  app.post('/chat', requireJwtAuth, messageUserLimiter, (_req, res) => res.sendStatus(200));
+  for (const route of ['/chat', '/files']) {
+    app.post(route, requireJwtAuth, mockBudget(), (_req, res) => res.sendStatus(200));
+  }
 
   await request(app).post('/cv').send({ action: 'extract' }).expect(200);
   await request(app).post('/cv').send({ action: 'export' }).expect(200);
   await request(app).post('/cv').send({ action: 'export' }).expect(429);
   await request(app).post('/chat').expect(200);
   await request(app).post('/cv').send({ action: 'assist' }).expect(200);
+  await request(app).post('/cv').send({ action: 'assist' }).expect(200);
   await request(app).post('/cv').send({ action: 'assist' }).expect(429);
+  await request(app).post('/chat').expect(200);
+  await request(app).post('/files').expect(200);
   await request(app)
     .post('/cv')
     .set('X-Test-User', 'another')
@@ -58,6 +58,7 @@ it('gives documents a separate budget while sharing the chat budget for assistan
   expect(mockCVHandler.mock.calls.map(([req]) => req.body.action)).toEqual([
     'extract',
     'export',
+    'assist',
     'assist',
     'assist',
   ]);

@@ -209,9 +209,14 @@ def main() -> int:
     stem = "".join(char if char.isalnum() or char in "-_" else "-" for char in stem).strip("-")
     stem = stem or "professional-cv"
 
-    pdf = generate_pdf(content, args.output_dir / f"{stem}.pdf")
+    from cv_pdf_fonts import PDFTextError
     docx = generate_docx(content, args.output_dir / f"{stem}.docx")
-    print(json.dumps({"pdf": str(pdf), "docx": str(docx)}))
+    result = {"pdf": None, "docx": str(docx)}
+    try:
+        result["pdf"] = str(generate_pdf(content, args.output_dir / f"{stem}.pdf"))
+    except PDFTextError as error:
+        result["pdf_error"] = str(error)
+    print(json.dumps(result))
     return 0
 
 

@@ -73,9 +73,25 @@ def main() -> int:
                    if "/FontDescriptor" in font.get_object())
         report = output / "workflow.json"
         report.write_text("previous", encoding="utf-8")
-        subprocess.run([sys.executable, str(ROOT / "scripts/cv_workflow.py"),
+        success = subprocess.run([sys.executable, str(ROOT / "scripts/cv_workflow.py"),
                         "--approved-json", str(input_file), "--output-dir", directory],
                        check=True, env={}, capture_output=True)
+        both = json.loads(success.stdout)
+        assert Path(both["pdf"]).is_file() and Path(both["docx"]).is_file()
+        assert "pdf_error" not in both
+        arabic = 'السيرة الذاتية'
+        input_file.write_text(json.dumps({**content, 'name': arabic}), encoding='utf-8')
+        for script in ('cv_document_generator.py', 'cv_workflow.py'):
+            flag = '--input' if script == 'cv_document_generator.py' else '--approved-json'
+            destination = output / script
+            response = subprocess.run([sys.executable, str(ROOT / 'scripts' / script),
+                                       flag, str(input_file), '--output-dir', str(destination)],
+                                      check=True, env={}, capture_output=True)
+            recovery = json.loads(response.stdout)
+            assert recovery['pdf'] is None
+            assert 'Download DOCX' in recovery['pdf_error']
+            assert arabic in '\n'.join(p.text for p in Document(recovery['docx']).paragraphs)
+            assert not list(destination.glob('*.pdf'))
         assert report.read_text(encoding="utf-8") == "previous"
         assert "Sample Candidate" in docx_text
         assert "Professional Experience" in docx_text

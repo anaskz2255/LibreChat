@@ -1257,6 +1257,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
       /** A file that carries a `retentionHold` mark is kept by a holder, so expiry neither selects
        *  nor claims it (`acquireFileDeletion` applies the same rule). */
       retentionHold: null,
+      'storageOperations.provisioning.0': { $exists: false },
       expiredAt: { $ne: null, $lte: now },
       $or: [{ deletionRetryAt: null }, { deletionRetryAt: { $lte: now } }],
     })
@@ -2424,7 +2425,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
     const File = mongoose.models.File as Model<IMongoFile>;
     const cutoff = new Date(Date.now() - maxAgeMs);
     const result = await File.updateMany(
-      { status: 'pending', updatedAt: { $lt: cutoff } },
+      { status: 'pending', context: { $ne: FileContext.cv_export }, updatedAt: { $lt: cutoff } },
       { $set: { status: 'failed', previewError: 'orphaned' } },
     );
     if (result.modifiedCount > 0) {

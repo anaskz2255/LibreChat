@@ -39,12 +39,21 @@ async function saveBufferToAzure({
   basePath = defaultBasePath,
   containerName,
   beforeWrite,
+  requirePrivate = false,
 }) {
   try {
     const containerClient = await getAzureContainerClient(containerName);
-    const access = AZURE_STORAGE_PUBLIC_ACCESS?.toLowerCase() === 'true' ? 'blob' : undefined;
+    const access =
+      !requirePrivate && AZURE_STORAGE_PUBLIC_ACCESS?.toLowerCase() === 'true' ? 'blob' : undefined;
     // Create the container if it doesn't exist. This is done per operation.
     await containerClient.createIfNotExists({ access });
+    if (requirePrivate) {
+      // createIfNotExists does not alter access on an existing container.
+      const properties = await containerClient.getProperties();
+      if (properties.blobPublicAccess != null) {
+        throw new Error('CV exports require a private Azure storage container');
+      }
+    }
     const blobPath = `${basePath}/${userId}/${fileName}`;
     const blockBlobClient = containerClient.getBlockBlobClient(blobPath);
     await beforeWrite?.(blockBlobClient.url);

@@ -34,10 +34,15 @@ function worker(mode) {
   const env = { PATH: process.env.PATH, LANG: 'C.UTF-8' };
   if (python) env.DOCKER_HOST = process.env.DOCKER_HOST;
   let active = 0;
+  const activeUsers = new Set();
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     const fail = (status) => res.writeHead(status).end();
     if (req.method !== 'POST' || req.url !== '/') return fail(404);
-    if (active >= 2) return fail(429);
+    // The API supplies this identity over the private Unix socket; never use a browser header.
+    const user = req.headers['x-cv-user'];
+    if (!python && (typeof user !== 'string' || !user || user.length > 128)) return fail(400);
+    if (active >= 2 || (!python && activeUsers.has(user))) return fail(429);
+    if (!python) activeUsers.add(user);
     active++;
     try {
       const chunks = [];
@@ -75,6 +80,7 @@ function worker(mode) {
       fail(400);
     } finally {
       active--;
+      if (!python) activeUsers.delete(user);
     }
   });
   server.maxConnections = 8;

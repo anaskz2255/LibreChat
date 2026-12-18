@@ -247,9 +247,14 @@ def main() -> int:
         generated_files = json.loads(generated.stdout)
         if not isinstance(generated_files, dict):
             raise ProviderError("Document generator returned an invalid result")
-        for field in ("pdf", "docx"):
-            if not isinstance(generated_files.get(field), str):
-                raise ProviderError("Document generator did not return both files")
+        if not isinstance(generated_files.get("docx"), str) or "pdf" not in generated_files:
+            raise ProviderError("Document generator did not return a valid export result")
+        pdf = generated_files["pdf"]
+        if pdf is None:
+            if not isinstance(generated_files.get("pdf_error"), str):
+                raise ProviderError("Document generator did not explain why PDF was unavailable")
+        elif not isinstance(pdf, str):
+            raise ProviderError("Document generator returned an invalid PDF path")
     except json.JSONDecodeError as error:
         raise ProviderError("Document generator returned invalid JSON") from error
     print(json.dumps({
@@ -257,6 +262,7 @@ def main() -> int:
         "workflow": None,
         "pdf": generated_files["pdf"],
         "docx": generated_files["docx"],
+        **({"pdf_error": generated_files["pdf_error"]} if pdf is None else {}),
     }))
     return 0
 

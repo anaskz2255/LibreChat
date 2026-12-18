@@ -409,3 +409,43 @@ test('document socket round trips both formats and never accepts interpreter req
     assert.match(extracted.data.text, /KYC reviews/);
   }
 });
+
+test('one account cannot take both document worker slots', async (t) => {
+  const http = require('node:http');
+  const { once } = require('node:events');
+  const server = require('./cv-worker.cjs').worker('documents');
+  const socket = '/tmp/cv-fair-' + process.pid + '.sock';
+  server.listen(socket);
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const options = (user) => ({
+    socketPath: socket,
+    path: '/',
+    method: 'POST',
+    headers: { 'x-cv-user': user, 'transfer-encoding': 'chunked' },
+  });
+  const admitted = once(server, 'request');
+  const first = http.request(options('user-one'));
+  first.on('error', () => {});
+  t.after(() => first.destroy());
+  first.flushHeaders();
+  await admitted;
+  const extract = (user) =>
+    new Promise((resolve, reject) => {
+      const req = http.request(options(user), (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      });
+      req.on('error', reject);
+      req.end(
+        JSON.stringify({
+          action: 'extract',
+          kind: 'txt',
+          data: Buffer.from('another CV').toString('base64'),
+        }),
+      );
+    });
+  assert.equal(await extract('user-one'), 429);
+  assert.equal(await extract('user-two'), 200);
+  first.destroy();
+});

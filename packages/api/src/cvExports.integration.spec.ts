@@ -153,14 +153,36 @@ it('leaves a sweepable pending file if interrupted after storage writes', async 
   saveBuffer.mockImplementationOnce(async ({ fileName, beforeWrite }) => {
     const path = '/uploads/' + fileName;
     await beforeWrite(path);
-    expect(await models.File.exists({ filepath: path, status: 'pending' })).toBeTruthy();
+    await db.sweepOrphanedPreviews(-60_000);
+    const record = await models.File.findOne({ filepath: path, status: 'pending' }).orFail();
+    // While the storage promise is still pending, neither owner deletion nor a future sweep wins.
+    expect(
+      await db.acquireFileDeletion({
+        file_id: record.file_id,
+        userId: user,
+        token: 'delete-fixture',
+        updatedAt: record.updatedAt,
+      }),
+    ).toBeNull();
+    const expired = await db.getExpiredFiles(100, { now: new Date(Date.now() + 7200000) });
+    expect(expired.some((file) => file.file_id === record.file_id)).toBe(false);
     stored.add(path);
     throw new Error('interrupted after writing bytes');
   });
   await expect(publisher()(req, user, target, 'pdf', render)).rejects.toThrow('interrupted');
   const candidates = await db.getExpiredFiles(100, { now: new Date(Date.now() + 7200000) });
-  expect(candidates.some((file) => file.status === 'pending' && stored.has(file.filepath))).toBe(
-    true,
+  const recoverable = candidates.find(
+    (file) => file.status === 'pending' && stored.has(file.filepath),
   );
+  expect(recoverable).toBeDefined();
+  expect(
+    await db.acquireFileDeletion({
+      file_id: recoverable!.file_id,
+      userId: user,
+      token: 'recovery-fixture',
+      updatedAt: recoverable!.updatedAt,
+      expiredAt: recoverable!.expiredAt,
+    }),
+  ).toEqual({ resumed: false });
   expect((await models.Message.findOne(target).lean())?.attachments ?? []).toHaveLength(0);
 });
