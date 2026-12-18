@@ -68,7 +68,7 @@ def generate_docx(content: dict, output: Path) -> Path:
 
     contact_parts = [
         str(contact.get(key)).strip()
-        for key in dict.fromkeys(["location", "phone", "email", *contact])
+        for key in ("location", "phone", "email", "linkedin", "website")
         if str(contact.get(key) or "").strip()
     ]
     if contact_parts:
@@ -161,7 +161,7 @@ def generate_pdf(content: dict, output: Path) -> Path:
 
     contact_parts = [
         str(contact.get(key)).strip()
-        for key in dict.fromkeys(["location", "phone", "email", *contact])
+        for key in ("location", "phone", "email", "linkedin", "website")
         if str(contact.get(key) or "").strip()
     ]
     if contact_parts:

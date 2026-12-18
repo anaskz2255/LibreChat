@@ -19,6 +19,7 @@ def main() -> int:
         "contact": {
             "location": "Dubai, UAE",
             "linkedin": "example.com/profile",
+            "website": "candidate.example.org",
             "phone": "+971 000 000 000",
             "email": "sample@example.com",
         },
@@ -66,7 +67,7 @@ def main() -> int:
             paragraph.text
             for paragraph in document.paragraphs
         )
-        for phrase in ("Жанна", "example.com/profile"):
+        for phrase in ("Жанна", "example.com/profile", "candidate.example.org"):
             assert phrase in text and phrase in docx_text
         assert any("/FontFile2" in font.get_object()["/FontDescriptor"]
                    for font in page["/Resources"]["/Font"].values()

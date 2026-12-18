@@ -84,6 +84,8 @@ Install the regular and bold DejaVu Sans system fonts (for example, `fonts-dejav
 <!-- coderabbit-ai-generated-section:v1:338c4db80be2eda32d9f5f071d461785ac30628e1a0a82a98d407bb3e34ce31b -->
 
 ```bash
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends fonts-dejavu-core
 python -m venv /tmp/cv-venv
 . /tmp/cv-venv/bin/activate
 python -m pip install -r requirements-cv.txt

@@ -42,6 +42,8 @@ def test_format_prompt_requires_structured_fields():
     prompt = cv_workflow.stage_prompt("format", "source cv", "target jd", "rewritten cv")
     for field in ("name", "target_role", "contact", "summary", "experience", "education", "certifications", "skills", "filename_stem"):
         assert field in prompt
+    for field in cv_workflow.CONTACT_FIELDS:
+        assert field in prompt
 
 
 class MockResponse:
@@ -84,13 +86,19 @@ def test_anthropic_response_text_blocks():
 def test_cv_content_schema_validation():
     cv_workflow.validate_cv_content({
         "name": "Sample",
-        "contact": {},
+        "contact": {"linkedin": "https://example.com/profile", "website": "https://example.com"},
         "summary": [],
         "experience": [],
         "education": [],
         "certifications": [],
         "skills": [],
     })
+    try:
+        cv_workflow.validate_cv_content({"name": "Sample", "contact": {"github": "https://example.com"}})
+    except cv_workflow.ProviderError as error:
+        assert "Unsupported CV contact field" in str(error)
+    else:
+        raise AssertionError("Unsupported CV contact fields should fail validation")
     try:
         cv_workflow.validate_cv_content({"name": "", "summary": "invalid"})
     except cv_workflow.ProviderError:

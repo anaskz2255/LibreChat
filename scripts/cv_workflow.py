@@ -20,6 +20,7 @@ STAGES = (
     ("format", "Professional formatting"),
     ("quality", "Final document quality check"),
 )
+CONTACT_FIELDS = ("location", "phone", "email", "linkedin", "website")
 
 
 class ProviderError(RuntimeError):
@@ -43,6 +44,9 @@ def validate_cv_content(content: object) -> dict:
     contact = content.get("contact", {})
     if not isinstance(contact, dict):
         raise ProviderError("CV content field 'contact' must be an object")
+    unsupported = sorted(set(contact) - set(CONTACT_FIELDS))
+    if unsupported:
+        raise ProviderError(f"Unsupported CV contact field '{unsupported[0]}'")
     if not all(isinstance(value, str) for value in contact.values()):
         raise ProviderError("CV contact values must be strings")
     for value in [content["name"], *(content.get(field, []) for field in list_fields), content.get("target_role", ""), content.get("filename_stem", ""), *contact.values()]:
@@ -173,7 +177,7 @@ def stage_prompt(stage: str, cv_text: str, job_text: str, previous: str) -> str:
         "matcher": "Compare the CV facts with the supplied job description. Label each requirement supported, partially supported, not evidenced, or unclear. Do not invent experience.",
         "rewrite": "Rewrite only supported, factually accurate CV content for a professional UAE-market CV. Preserve all dates and scope. Return structured JSON.",
         "verify": "Verify every claim against the source CV and the previous stages. Remove unsupported claims, preserve uncertainty, and return structured JSON.",
-        "format": "Convert the approved CV content into structured JSON with keys name, target_role, contact (string values such as location, phone, email, linkedin and website), summary, experience, education, certifications, skills, and filename_stem. Do not change facts.",
+        "format": "Convert the approved CV content into structured JSON with keys name, target_role, contact (string values using only location, phone, email, linkedin, and website), summary, experience, education, certifications, skills, and filename_stem. Do not change facts.",
         "quality": "Perform a final A4-document quality check for factual accuracy, heading consistency, ATS readability, and no invented details. Return only the final structured JSON.",
     }
     return (
