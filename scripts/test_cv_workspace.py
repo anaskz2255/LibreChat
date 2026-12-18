@@ -84,6 +84,48 @@ class WorkspaceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             read('docx', data.getvalue())
 
+    def test_pdf_searchable_scripts(self):
+        for sample in ('Кредит', 'Éva résumé', '履歴書 東京'):
+            with self.subTest(sample=sample):
+                data = render(dict(self.job, format='pdf', text=sample))
+                self.assertIn(sample, read('pdf', data))
+        from cv_pdf_fonts import PDFTextError
+        with self.assertRaisesRegex(PDFTextError, 'Download DOCX'):
+            render(dict(self.job, format='pdf', text='السيرة الذاتية'))
+        self.assertIn('السيرة الذاتية', read('docx', render(
+            dict(self.job, format='docx', text='السيرة الذاتية'))))
+
+    def test_standalone_font_prerequisite(self):
+        from unittest.mock import patch
+        from reportlab.pdfbase.ttfonts import TTFError
+        from cv_pdf_fonts import register_fonts, PDFTextError
+        with patch('cv_pdf_fonts.TTFOpenFile', side_effect=TTFError('missing')):
+            with self.assertRaisesRegex(PDFTextError, 'Install DejaVu Sans.*TTFSearchPath'):
+                register_fonts()
+
+    def test_merged_cells_and_inherited_active_stories(self):
+        doc = Document()
+        first = doc.sections[0]
+        first.header.paragraphs[0].text = 'Visible contact'
+        first.first_page_header.paragraphs[0].text = 'First page story'
+        first.even_page_header.paragraphs[0].text = 'Hidden even header'
+        first.even_page_footer.paragraphs[0].text = 'Hidden even footer'
+        table = doc.add_table(2, 2)
+        table.cell(0, 0).merge(table.cell(1, 1)).text = 'One merged cell'
+        def imported():
+            buf = io.BytesIO()
+            doc.save(buf)
+            return read('docx', buf.getvalue())
+        text = imported()
+        self.assertNotIn('First page story', text)
+        self.assertNotIn('Hidden even', text)
+        self.assertEqual(text.count('One merged cell'), 1)
+        doc.add_section().different_first_page_header_footer = True
+        text = imported()
+        self.assertEqual(text.count('First page story'), 1)
+        self.assertEqual(text.count('Visible contact'), 1)
+        self.assertNotIn('Hidden even', text)
+
     def test_invalid(self):
         with self.assertRaises(ValueError):
             render(dict(self.job, approved=False, format='pdf'))

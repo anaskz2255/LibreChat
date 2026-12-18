@@ -56,6 +56,7 @@ export function createFirebaseUploads({ getStorage }: FirebaseUploadDeps): Fireb
     buffer,
     fileName,
     basePath = defaultBasePath,
+    beforeWrite,
   }: SaveBufferParams): Promise<string | null> {
     const storage = getStorage();
     if (!storage) {
@@ -63,6 +64,12 @@ export function createFirebaseUploads({ getStorage }: FirebaseUploadDeps): Fireb
     }
 
     const storageRef = ref(storage, `${basePath}/${userId}/${fileName}`);
+    if (beforeWrite) {
+      const path = encodeURIComponent(storageRef.fullPath);
+      await beforeWrite(
+        `https://firebasestorage.googleapis.com/v0/b/${storageRef.bucket}/o/${path}`,
+      );
+    }
     await uploadBytes(storageRef, buffer);
 
     return await getFirebaseURL({ fileName, basePath: `${basePath}/${userId}` });

@@ -2,6 +2,7 @@ import type { TFile } from 'librechat-data-provider';
 import type { ServerRequest } from '~/types/http';
 
 export interface SaveBufferParams {
+  beforeWrite?: (filepath: string) => Promise<void>;
   userId: string;
   buffer: Buffer;
   fileName: string;

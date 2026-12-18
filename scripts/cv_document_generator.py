@@ -116,10 +116,8 @@ def generate_pdf(content: dict, output: Path) -> Path:
         title=f"{name} CV",
         author=name,
     )
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-    for font in ("DejaVuSans", "DejaVuSans-Bold"):
-        pdfmetrics.registerFont(TTFont(font, font + ".ttf"))
+    from cv_pdf_fonts import choose_font, register_fonts, verify_japanese
+    register_fonts()
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
         name="CVName",
@@ -149,9 +147,17 @@ def generate_pdf(content: dict, output: Path) -> Path:
         spaceAfter=2,
     ))
 
-    flowables = [Paragraph(escape(name), styles["CVName"])]
+    japanese = []
+    def paragraph(value, style):
+        font = choose_font(value, style.fontName)
+        if font != style.fontName:
+            japanese.append(value)
+            style = ParagraphStyle("Japanese", parent=style, fontName=font, wordWrap="CJK")
+        return Paragraph(escape(value), style)
+
+    flowables = [paragraph(name, styles["CVName"])]
     if target:
-        flowables.append(Paragraph(escape(str(target)), styles["CVBody"]))
+        flowables.append(paragraph(str(target), styles["CVBody"]))
 
     contact_parts = [
         str(contact.get(key)).strip()
@@ -159,7 +165,7 @@ def generate_pdf(content: dict, output: Path) -> Path:
         if str(contact.get(key) or "").strip()
     ]
     if contact_parts:
-        flowables.append(Paragraph(escape(" | ".join(contact_parts)), styles["CVBody"]))
+        flowables.append(paragraph(" | ".join(contact_parts), styles["CVBody"]))
     flowables.append(Spacer(1, 3 * mm))
 
     sections = (
@@ -173,16 +179,22 @@ def generate_pdf(content: dict, output: Path) -> Path:
         clean_items = [str(item).strip() for item in items if str(item).strip()]
         if not clean_items:
             continue
-        flowables.append(Paragraph(escape(title), styles["CVHeading"]))
+        flowables.append(paragraph(title, styles["CVHeading"]))
         flowables.append(ListFlowable(
-            [ListItem(Paragraph(escape(item), styles["CVBody"])) for item in clean_items],
+            [ListItem(paragraph(item, styles["CVBody"])) for item in clean_items],
             bulletType="bullet",
             leftIndent=8 * mm,
             bulletFontName="DejaVuSans",
             bulletFontSize=5,
         ))
 
+    import io
+    # Validate before publishing bytes to the target path.
+    stream = io.BytesIO()
+    document.filename = stream
     document.build(flowables)
+    verify_japanese(stream, japanese)
+    output.write_bytes(stream.getvalue())
     return output
 
 

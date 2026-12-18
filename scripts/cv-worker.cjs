@@ -62,7 +62,8 @@ function worker(mode) {
             maxBuffer: 5 * 1024 * 1024,
           },
           (error, stdout) => {
-            if (error) fail(422);
+            if (!python && error?.code === 3) fail(415);
+            else if (error) fail(422);
             else res.end(stdout);
             resolve();
           },

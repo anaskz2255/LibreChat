@@ -37,19 +37,37 @@ def extract(kind, encoded):
                 raise ValueError
             for item in container.iter_inner_content():
                 if isinstance(item, Table):
+                    seen = set()
                     for row in item.rows:
-                        yield '\t'.join('\n'.join(contents(cell, depth+1)).strip('\n')
-                                        for cell in row.cells)
+                        values = []
+                        for cell in row.cells:
+                            if cell._tc in seen:
+                                continue
+                            seen.add(cell._tc)
+                            values.append('\n'.join(contents(cell, depth+1)).strip('\n'))
+                        if values:
+                            yield '\t'.join(values)
                 else:
                     yield item.text
 
         doc = Document(stream)
         def stories(kind):
+            inherited = {}
+            emitted = set()
             for section in doc.sections:
+                active = {''}
+                if section.different_first_page_header_footer:
+                    active.add('first_page_')
+                if doc.settings.odd_and_even_pages_header_footer:
+                    active.add('even_page_')
                 for prefix in ('', 'first_page_', 'even_page_'):
                     story = getattr(section, prefix + kind)
                     if not story.is_linked_to_previous:
-                        yield from contents(story)
+                        inherited[prefix] = story
+                    resolved = inherited.get(prefix)
+                    if prefix in active and resolved is not None and resolved.part not in emitted:
+                        emitted.add(resolved.part)
+                        yield from contents(resolved)
 
         text = '\n'.join([*stories('header'), *contents(doc), *stories('footer')])
     elif kind == 'pdf':
@@ -154,34 +172,43 @@ def render(job):
 def pdf(output, text, width, height, accent, size):
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Table
-    for name in ('DejaVuSans', 'DejaVuSans-Bold'):
-        pdfmetrics.registerFont(TTFont(name, name + '.ttf'))
+    from cv_pdf_fonts import choose_font, register_fonts, verify_japanese
+    register_fonts()
     doc = SimpleDocTemplate(output, pagesize=(width * mm, height * mm),
                             leftMargin=20*mm, rightMargin=20*mm, topMargin=20*mm, bottomMargin=20*mm)
     body = ParagraphStyle('body', fontName='DejaVuSans', fontSize=size, leading=size*1.4, spaceAfter=5)
     heading = ParagraphStyle('heading', parent=body, fontName='DejaVuSans-Bold', fontSize=14,
                              leading=18, spaceBefore=8, textColor='#'+accent, keepWithNext=True)
     story = []
+    japanese = []
+    def paragraph(value, style):
+        font = choose_font(value, style.fontName)
+        if font != style.fontName:
+            japanese.append(value)
+            style = ParagraphStyle('Japanese', parent=style, fontName=font, wordWrap='CJK')
+        return Paragraph(escape(value), style)
     for kind, value in blocks(text):
         if kind == 'table':
             columns = max(map(len, value))
-            cells = [[Paragraph(escape(c), body) for c in row] for row in value]
+            cells = [[paragraph(c, body) for c in row] for row in value]
             story.append(Table(cells, colWidths=[(doc.width-14)/columns]*columns, splitInRow=1,
                                style=[('GRID', (0, 0), (-1, -1), 0.4, '#9DA9B6'), ('VALIGN',(0,0),(-1,-1),'TOP')]))
         else:
             prefix = '• ' if kind == 'bullet' else ''
-            story.append(Paragraph(prefix+escape(value), heading if kind == 'heading' else body))
+            story.append(paragraph(prefix+value, heading if kind == 'heading' else body))
 
     def number(canvas, document):
         canvas.setFont('DejaVuSans', 9)
         canvas.drawRightString((width-20)*mm, 10*mm, str(document.page))
     doc.build(story, onFirstPage=number, onLaterPages=number)
+    verify_japanese(output, japanese)
 
 
 if __name__ == '__main__':
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from cv_pdf_fonts import PDFTextError
     resource.setrlimit(resource.RLIMIT_AS, (512*1024**2,)*2)
     resource.setrlimit(resource.RLIMIT_CPU, (12,)*2)
     try:
@@ -190,5 +217,7 @@ if __name__ == '__main__':
             print(json.dumps({'text': extract(request['kind'], request['data'])}))
         else:
             sys.stdout.buffer.write(render(request))
+    except PDFTextError:
+        sys.exit(3)
     except Exception:
         sys.exit(1)

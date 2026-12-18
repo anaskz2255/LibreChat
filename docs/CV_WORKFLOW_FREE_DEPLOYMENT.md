@@ -71,7 +71,13 @@ CV name and list fields.
 
 ## PDF and DOCX testing
 
-Create an isolated Python environment:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:21e35685d4e875abdf46d91d47c9d62a7fcab08bc595454d31799224309d7156 -->
+
+Install the regular and bold DejaVu Sans system fonts (for example, `fonts-dejavu-core` on Debian or Ubuntu). To use a custom installation directory, add it to ReportLab’s `TTFSearchPath`. The generator checks for these fonts before writing a PDF. Create an isolated Python environment:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

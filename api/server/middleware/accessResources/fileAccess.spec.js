@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 const { tenantStorage } = require('@librechat/data-schemas');
-const { ResourceType, PrincipalType, PrincipalModel } = require('librechat-data-provider');
+const {
+  FileContext,
+  ResourceType,
+  PrincipalType,
+  PrincipalModel,
+} = require('librechat-data-provider');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { fileAccess } = require('./fileAccess');
 const { User, Role, AclEntry } = require('~/db/models');
@@ -74,6 +79,22 @@ describe('fileAccess middleware', () => {
   });
 
   describe('basic file access', () => {
+    test.each(['pending', 'failed'])('hides %s CV exports from downloads', async (status) => {
+      await createFile({
+        user: testUser._id.toString(),
+        file_id: 'cv_export_unfinished',
+        filepath: '/test/document.pdf',
+        filename: 'document.pdf',
+        type: 'application/pdf',
+        context: FileContext.cv_export,
+        status,
+      });
+      req.params.file_id = 'cv_export_unfinished';
+      await fileAccess(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(next).not.toHaveBeenCalled();
+    });
+
     test('should allow access when user owns the file', async () => {
       // Create a file owned by testUser
       await createFile({

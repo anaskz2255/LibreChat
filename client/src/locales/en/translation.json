@@ -19,6 +19,7 @@
   "com_cv_export_columns": "Line {{line}}: reduce to 10 cells or fewer, or split into separate rows.",
   "com_cv_export_cell": "Line {{line}}: shorten or split cells longer than 300 characters.",
   "com_cv_export_lines": "Line {{line}} onward: shorten or split the document to 2,500 lines or fewer.",
+  "com_cv_pdf_text_error": "PDF export could not preserve this text. Download DOCX instead. If this happens with basic Latin text, ask your administrator to check the PDF fonts.",
   "com_cv_export_error": "Could not create the file. Check table widths and document length.",
   "com_cv_upload": "Replace document and versions · 2 MiB maximum",
   "com_cv_source": "Original facts",

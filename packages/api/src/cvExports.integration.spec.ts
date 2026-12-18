@@ -12,7 +12,19 @@ let db: ReturnType<typeof createMethods>;
 const user = new mongoose.Types.ObjectId().toString();
 const other = new mongoose.Types.ObjectId().toString();
 const req = { config: { fileStrategy: FileSources.local } } as unknown as Request;
-const saveBuffer = jest.fn(async ({ fileName }: { fileName: string }) => '/uploads/' + fileName);
+const saveBuffer = jest.fn(
+  async ({
+    fileName,
+    beforeWrite,
+  }: {
+    fileName: string;
+    beforeWrite: (path: string) => Promise<void>;
+  }) => {
+    const path = '/uploads/' + fileName;
+    await beforeWrite(path);
+    return path;
+  },
+);
 const deleteFile = jest.fn(async () => {});
 const render = jest.fn(async () => Buffer.from('%PDF-fixture'));
 
@@ -133,4 +145,22 @@ it('excludes temporary legacy replies with a future expiry but accepts permanent
   expect(render).not.toHaveBeenCalled();
   await models.Message.collection.updateOne(target, { $unset: { isTemporary: '', expiredAt: '' } });
   expect(await publish(req, user, target, 'pdf', render)).toBeTruthy();
+});
+
+it('leaves a sweepable pending file if interrupted after storage writes', async () => {
+  const target = await seed();
+  const stored = new Set<string>();
+  saveBuffer.mockImplementationOnce(async ({ fileName, beforeWrite }) => {
+    const path = '/uploads/' + fileName;
+    await beforeWrite(path);
+    expect(await models.File.exists({ filepath: path, status: 'pending' })).toBeTruthy();
+    stored.add(path);
+    throw new Error('interrupted after writing bytes');
+  });
+  await expect(publisher()(req, user, target, 'pdf', render)).rejects.toThrow('interrupted');
+  const candidates = await db.getExpiredFiles(100, { now: new Date(Date.now() + 7200000) });
+  expect(candidates.some((file) => file.status === 'pending' && stored.has(file.filepath))).toBe(
+    true,
+  );
+  expect((await models.Message.findOne(target).lean())?.attachments ?? []).toHaveLength(0);
 });

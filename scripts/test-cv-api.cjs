@@ -381,6 +381,16 @@ test('document socket round trips both formats and never accepts interpreter req
   assert.equal((await invoke(request)).status, 403);
   process.env.CV_INTERPRETER_SOCKET = socket;
   assert.notEqual((await invoke(request)).status, 200);
+  const rejected = await invoke({
+    action: 'export',
+    text: 'السيرة الذاتية',
+    template: 'Executive',
+    page: 'A4',
+    approved: true,
+    format: 'pdf',
+  });
+  assert.equal(rejected.status, 422);
+  assert.deepEqual(rejected.data, { error: 'pdf_text' });
   for (const format of ['pdf', 'docx']) {
     const result = await invoke({
       action: 'export',

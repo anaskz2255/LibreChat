@@ -175,6 +175,13 @@ export default function CVWorkspace({
           }),
         });
         if (!response.ok) {
+          if (format === 'pdf' && response.status === 422) {
+            const detail = await response.json().catch(() => null);
+            if (detail?.error === 'pdf_text') {
+              setError(t('com_cv_pdf_text_error'));
+              return;
+            }
+          }
           throw new Error();
         }
         if (destination) {

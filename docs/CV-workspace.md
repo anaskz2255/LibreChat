@@ -77,7 +77,17 @@ Set `PIROUTER_API_KEY` only in the backend secret environment. Both entries use 
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:296ce63ec73e52c6e86a4edb33f9bd6ac9309658bc1c47d3dcee33c129f79245 -->
+
+The production profile uses a direct `mongodb://` URI without OIDC. The installed MongoDB 6.x driver still has the [SRV validation](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c) and [OIDC host validation](https://github.com/advisories/GHSA-c5cf-gf4q-92vj) advisories. Keep these connection constraints until a patched driver upgrade passes compatibility tests.
+
+PDF exports use embedded DejaVu for supported scripts and a Japanese CID font for supported Japanese text. Japanese display depends on the PDF viewer’s font substitution; the exporter checks searchable text. Export right-to-left drafts as DOCX because the PDF renderer does not reliably support their shaping and reading order.
+
 ## Optional isolated Python
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

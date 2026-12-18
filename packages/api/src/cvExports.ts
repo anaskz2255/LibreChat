@@ -1,12 +1,10 @@
 import { Types } from 'mongoose';
 import { randomUUID } from 'node:crypto';
-import { logger } from '@librechat/data-schemas';
 import { FileContext, isForcedTemporaryRetention } from 'librechat-data-provider';
 import type { AppConfig, createMethods } from '@librechat/data-schemas';
 import type { FileSources, TFile } from 'librechat-data-provider';
 import type { Request } from 'express';
 import type { StoredUploadCleanup } from './files/orphan';
-import { createRecordExists, withStoredUploadCleanup } from './files/orphan';
 import { getStorageMetadata } from './storage/metadata';
 
 type ExportTarget = { conversationId: string; messageId: string };
@@ -18,6 +16,7 @@ type Strategy = {
     buffer: Buffer;
     fileName: string;
     basePath: string;
+    beforeWrite: (filepath: string) => Promise<void>;
   }) => Promise<string>;
   deleteFile?: ReturnType<StoredUploadCleanup['resolveDeleteFile']>;
 };
@@ -33,7 +32,7 @@ export type CVExportPublisher = (
 export function createCVExportPublisher(deps: {
   db: Pick<
     ReturnType<typeof createMethods>,
-    'getCVExportTarget' | 'appendCVExport' | 'findFileById' | 'createFile'
+    'getCVExportTarget' | 'appendCVExport' | 'updateFile' | 'createFile'
   >;
   getFileStrategy: (config: AppConfig) => FileSources;
   getStrategyFunctions: (source: FileSources) => Strategy;
@@ -55,19 +54,10 @@ export function createCVExportPublisher(deps: {
     const buffer = await generate();
     const file_id = randomUUID();
     const filename = `document.${format}`;
-    const filepath = await strategy.saveBuffer({
-      userId: user,
-      tenantId,
-      buffer,
-      fileName: `${file_id}__${filename}`,
-      basePath: 'uploads',
-    });
-    const storageMetadata = getStorageMetadata({ filepath, source });
     const context = FileContext.cv_export;
     const file = {
       file_id,
       filename,
-      filepath,
       source,
       context,
       user,
@@ -78,31 +68,38 @@ export function createCVExportPublisher(deps: {
           ? 'application/pdf'
           : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     };
-    await withStoredUploadCleanup(
-      {
-        stored: { ...file, ...storageMetadata, tenantId },
-        resolveDeleteFile: () => strategy.deleteFile,
-        recordExists: createRecordExists(deps.db.findFileById),
-        req: { user: { id: user, tenantId } },
-        logger,
-      },
-      async () => {
-        // A file whose publication is interrupted remains eligible for the storage sweep.
+    const filepath = await strategy.saveBuffer({
+      userId: user,
+      tenantId,
+      buffer,
+      fileName: `${file_id}__${filename}`,
+      basePath: 'uploads',
+      beforeWrite: async (plannedPath) => {
+        // A durable record must exist before bytes are written. The file sweep can
+        // reclaim interrupted writes, even if the process never returns.
         const record = await deps.db.createFile(
           {
             ...file,
-            ...storageMetadata,
+            filepath: plannedPath,
+            ...getStorageMetadata({ filepath: plannedPath, source }),
             tenantId,
             user: new Types.ObjectId(user),
             usage: 1,
+            status: 'pending',
             expiredAt: new Date(Date.now() + 60 * 60 * 1000),
           },
           true,
         );
         if (!record) throw new Error('CV file record not saved');
       },
+    });
+    if (!filepath) throw new Error('CV file upload did not return a path');
+    const ready = await deps.db.updateFile(
+      { file_id, filepath, status: 'ready' },
+      { user: new Types.ObjectId(user), tenantId: tenantId ?? null, status: 'pending' },
     );
-    const attachment = { ...file, messageId: target.messageId, toolCallId: '' };
+    if (!ready) throw new Error('CV file could not be finalized');
+    const attachment = { ...file, filepath, messageId: target.messageId, toolCallId: '' };
     if (!(await deps.db.appendCVExport(scope, attachment, holder))) return null;
     return { ...attachment, object: 'file', embedded: false, usage: 1 };
   };

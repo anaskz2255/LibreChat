@@ -117,7 +117,7 @@ function run(command: string, args: string[], input: unknown, env: NodeJS.Proces
       },
       (error, stdout) => {
         if (error) {
-          reject(new Error('Worker failed'));
+          reject(error.code === 3 ? new CVRequestError(415) : new Error('Worker failed'));
           return;
         }
         resolve(stdout);
@@ -397,7 +397,7 @@ export function cvHandler(
           ? requestWorker(socket, payload)
           : run(
               process.env.CV_PYTHON || 'python3',
-              ['-I', join(root, 'scripts/cv_workspace.py')],
+              ['-I', '-B', join(root, 'scripts/cv_workspace.py')],
               payload,
               { PATH: process.env.PATH, LANG: 'C.UTF-8' },
             );
@@ -421,9 +421,19 @@ export function cvHandler(
         res.json({ attachment });
         return;
       }
-      res.attachment(`document.${input.format}`).send(await generate());
+      const buffer = await generate();
+      res.attachment(`document.${input.format}`).send(buffer);
     } catch (error) {
       const fallback = input.action === 'assist' ? 502 : 422;
+      if (
+        input.action === 'export' &&
+        input.format === 'pdf' &&
+        ((error instanceof CVRequestError && error.status === 415) ||
+          (axios.isAxiosError(error) && error.response?.status === 415))
+      ) {
+        res.status(422).json({ error: 'pdf_text' });
+        return;
+      }
       res.sendStatus(error instanceof CVRequestError ? error.status : fallback);
     } finally {
       active.delete(user);

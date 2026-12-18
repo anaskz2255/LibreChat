@@ -38,6 +38,7 @@ async function saveBufferToAzure({
   fileName,
   basePath = defaultBasePath,
   containerName,
+  beforeWrite,
 }) {
   try {
     const containerClient = await getAzureContainerClient(containerName);
@@ -46,6 +47,7 @@ async function saveBufferToAzure({
     await containerClient.createIfNotExists({ access });
     const blobPath = `${basePath}/${userId}/${fileName}`;
     const blockBlobClient = containerClient.getBlockBlobClient(blobPath);
+    await beforeWrite?.(blockBlobClient.url);
     await blockBlobClient.uploadData(buffer);
     return blockBlobClient.url;
   } catch (error) {

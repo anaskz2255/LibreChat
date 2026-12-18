@@ -1,3 +1,4 @@
+const { FileContext } = require('librechat-data-provider');
 const { logger } = require('@librechat/data-schemas');
 const { hasAgentBasedFileAccess } = require('@librechat/api');
 const { getResourcePermissionsMap } = require('~/server/services/PermissionService');
@@ -35,7 +36,10 @@ const fileAccess = async (req, res, next) => {
     }
 
     const [file] = await getFiles({ file_id: fileId });
-    if (!file) {
+    if (
+      !file ||
+      (file.context === FileContext.cv_export && file.status && file.status !== 'ready')
+    ) {
       return res.status(404).json({
         error: 'Not Found',
         message: 'File not found',
