@@ -1,5 +1,6 @@
 import express from 'express';
 import request from 'supertest';
+import { cvStateScope } from 'librechat-data-provider';
 import { createCVStateHandlers } from './cvState';
 
 const data = {
@@ -26,7 +27,13 @@ function fixture() {
   app.use(express.json({ limit: '6mb' }));
   app.use((req, _res, next) => {
     if (req.get('test-auth') === 'yes') {
-      Object.assign(req, { user: { id: 'authenticated-user' } });
+      Object.assign(req, { user: { id: 'authenticated-user', tenantId: 'tenant-a' } });
+      if (!req.get('test-no-scope') && !req.get('X-CV-Scope')) {
+        req.headers['x-cv-scope'] = cvStateScope({
+          id: 'authenticated-user',
+          tenantId: 'tenant-a',
+        });
+      }
     }
     next();
   });
@@ -40,6 +47,26 @@ describe('CV state HTTP boundary', () => {
     const { app, getCVWorkspace, saveCVWorkspace } = fixture();
     expect((await request(app).get('/state')).status).toBe(401);
     expect((await request(app).put('/state').send({ revision: 0, data })).status).toBe(401);
+    expect(getCVWorkspace).not.toHaveBeenCalled();
+    expect(saveCVWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing, switched-account, or switched-tenant scope before accessing storage', async () => {
+    const { app, getCVWorkspace, saveCVWorkspace } = fixture();
+    for (const scope of [
+      undefined,
+      cvStateScope({ id: 'other-user', tenantId: 'tenant-a' }),
+      cvStateScope({ id: 'authenticated-user', tenantId: 'tenant-b' }),
+    ]) {
+      let load = request(app).get('/state').set('test-auth', 'yes').set('test-no-scope', 'yes');
+      let save = request(app).put('/state').set('test-auth', 'yes').set('test-no-scope', 'yes');
+      if (scope) {
+        load = load.set('X-CV-Scope', scope);
+        save = save.set('X-CV-Scope', scope);
+      }
+      expect((await load).status).toBe(403);
+      expect((await save.send({ revision: 0, data })).status).toBe(403);
+    }
     expect(getCVWorkspace).not.toHaveBeenCalled();
     expect(saveCVWorkspace).not.toHaveBeenCalled();
   });

@@ -1,10 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { useMutation } from '@tanstack/react-query';
 import { disabledInkClasses } from '@librechat/client';
-import { apiBaseUrl, cvExportIssues, request } from 'librechat-data-provider';
-import type { TAttachment } from 'librechat-data-provider';
+import { UNSAFE_DataRouterContext, useBlocker } from 'react-router-dom';
+import {
+  apiBaseUrl,
+  cvExportIssues,
+  cvStateScope,
+  request,
+  loadCVState,
+  saveCVState,
+  MutationKeys,
+} from 'librechat-data-provider';
+import type { TAttachment, CVStateData } from 'librechat-data-provider';
 import { useUnloadGuard } from '~/components/Workspace/Page/guard';
-import { useLocalize } from '~/hooks';
+import { useAuthContext, useLocalize } from '~/hooks';
+import { CVSync } from './cvSync';
 
 type Catalog = {
   skills: {
@@ -32,32 +43,107 @@ const url = `${apiBaseUrl()}/api/cv`;
 const field = 'w-full rounded-lg border border-border-medium bg-surface-primary p-2 text-base';
 const button = `min-h-11 rounded-lg border border-border-medium px-3 font-medium hover:bg-surface-hover ${disabledInkClasses}`;
 const primary = `${button} bg-surface-submit text-text-on-status hover:bg-surface-submit-hover`;
-const blank = { text: '', page: 'A4', template: 'Premium ATS' };
+const blank: CVStateData['draft'] = { text: '', page: 'A4', template: 'Premium ATS' };
 
 type ExportTarget = { conversationId: string; messageId: string };
-type CVSnapshot = { draft: typeof blank; source: string; job: string };
+type CVSnapshot = CVStateData['versions'][number];
 
-export default function CVWorkspace({
-  target,
-  onAttached,
-}: {
+function NavigationGuard({ active, message }: { active: boolean; message: string }) {
+  const blocker = useBlocker(() => active);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm(message)) blocker.proceed();
+    else blocker.reset();
+  }, [blocker, message]);
+  return null;
+}
+
+type Props = {
   target?: ExportTarget;
   onAttached?: (target: ExportTarget, attachment: TAttachment) => void;
-}) {
+};
+
+/** Reset in-memory drafts on an account or tenant transition. */
+export default function CVWorkspace(props: Props) {
+  const { user, isAuthenticated } = useAuthContext();
+  if (!isAuthenticated || !user?.id) return null;
+  const scope = cvStateScope(user);
+  return <CVWorkspaceEditor key={scope} scope={scope} {...props} />;
+}
+
+function CVWorkspaceEditor({ target, onAttached, scope }: Props & { scope: string }) {
   const t = useLocalize();
   const modal = useRef<HTMLDialogElement>(null);
   const [catalog, setCatalog] = useState<Catalog>();
-  const [draft, setDraft] = useState(blank);
-  const [versions, setVersions] = useState<CVSnapshot[]>([]);
-  const [job, setJob] = useState('');
-  const [source, setSource] = useState('');
+  const read = useMutation(() => loadCVState(scope), {
+    mutationKey: [MutationKeys.loadCVState],
+    cacheTime: 0,
+    retry: false,
+  });
+  const write = useMutation(
+    ({ revision, data }: { revision: number; data: CVStateData }) =>
+      saveCVState(scope, revision, data),
+    {
+      mutationKey: [MutationKeys.saveCVState],
+      cacheTime: 0,
+      retry: false,
+    },
+  );
+  const readRef = useRef(read.mutateAsync);
+  const writeRef = useRef(write.mutateAsync);
+  const resetRead = useRef(read.reset);
+  const resetWrite = useRef(write.reset);
+  readRef.current = read.mutateAsync;
+  writeRef.current = write.mutateAsync;
+  resetRead.current = read.reset;
+  resetWrite.current = write.reset;
+  const [sync] = useState(
+    () =>
+      new CVSync({
+        load: async () => {
+          try {
+            return await readRef.current();
+          } finally {
+            resetRead.current();
+          }
+        },
+        save: async (revision, data) => {
+          try {
+            return await writeRef.current({ revision, data });
+          } finally {
+            resetWrite.current();
+          }
+        },
+      }),
+  );
+  const { data, phase } = useSyncExternalStore(sync.subscribe, sync.getSnapshot, sync.getSnapshot);
+  const { draft, versions, job, source } = data;
+  const ready = !['idle', 'loading', 'reloading', 'loadError'].includes(phase);
+  const dirty = ['unsaved', 'saving', 'retry', 'conflict', 'tooLarge', 'reloading'].includes(phase);
+  const dataRouter = useContext(UNSAFE_DataRouterContext);
+  useEffect(() => {
+    sync.mount();
+    return sync.dispose;
+  }, [sync]);
+  function setDraft(value: CVStateData['draft']) {
+    sync.change((state) => ({ ...state, draft: value }));
+  }
+  function setSource(value: string) {
+    sync.change((state) => ({ ...state, source: value }));
+  }
+  function setJob(value: string) {
+    sync.change((state) => ({ ...state, job: value }));
+  }
+  function setVersions(update: (previous: CVSnapshot[]) => CVSnapshot[]) {
+    sync.change((state) => ({ ...state, versions: update(state.versions) }));
+  }
   const [model, setModel] = useState('');
   const [skill, setSkill] = useState(0);
   const [approved, setApproved] = useState(false);
   const [saveToChat, setSaveToChat] = useState(true);
   const [attached, setAttached] = useState(false);
   const [pending, setPending] = useState(0);
-  const busy = pending > 0;
+  const busy = pending > 0 || !ready;
   const [error, setError] = useState('');
   const [report, setReport] = useState<Report>();
   const [chart, setChart] = useState<string>();
@@ -67,8 +153,7 @@ export default function CVWorkspace({
   const [file, setFile] = useState<{ url: string; name: string }>();
   const exportIssues = cvExportIssues(draft.text);
   const card = catalog?.skills[skill];
-  // Snapshots only live in this mounted view; a download does not preserve source or history.
-  useUnloadGuard(Boolean(draft.text || source || job || versions.length));
+  useUnloadGuard(dirty);
   useEffect(
     () => () => {
       if (file) {
@@ -115,6 +200,7 @@ export default function CVWorkspace({
   }
   function open() {
     modal.current?.showModal();
+    if (phase === 'idle') void sync.load();
     void perform(async () => {
       setCatalog(await request.get<Catalog>(url));
       setModel('');
@@ -224,6 +310,58 @@ export default function CVWorkspace({
             ×
           </button>
         </div>
+        <div className="space-y-2 px-4 pt-4">
+          <p role="status" aria-live="polite" className="text-sm">
+            {(phase === 'idle' || phase === 'loading' || phase === 'reloading') &&
+              t('com_cv_state_loading')}
+            {phase === 'saved' && t('com_cv_state_saved')}
+            {phase === 'unsaved' && t('com_cv_state_unsaved')}
+            {phase === 'saving' && t('com_cv_state_saving')}
+            {phase === 'loadError' && t('com_cv_state_load_error')}
+            {phase === 'retry' && t('com_cv_state_retry_error')}
+            {phase === 'conflict' && t('com_cv_state_conflict')}
+            {phase === 'tooLarge' && t('com_cv_state_too_large')}
+          </p>
+          {phase === 'unsaved' && (
+            <button className={button} type="button" onClick={() => void sync.flush()}>
+              {t('com_cv_state_save_now')}
+            </button>
+          )}
+          {['loadError', 'retry', 'tooLarge'].includes(phase) && (
+            <button className={button} type="button" onClick={() => void sync.retry()}>
+              {t('com_ui_retry')}
+            </button>
+          )}
+          {phase === 'conflict' && (
+            <button
+              className={button}
+              type="button"
+              onClick={() => {
+                if (window.confirm(t('com_cv_state_reload_confirm'))) void sync.load(true);
+              }}
+            >
+              {t('com_cv_state_reload')}
+            </button>
+          )}
+          {['retry', 'conflict', 'tooLarge'].includes(phase) && (
+            <button
+              className={button}
+              type="button"
+              onClick={() => {
+                const objectUrl = URL.createObjectURL(
+                  new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+                );
+                const link = document.createElement('a');
+                link.href = objectUrl;
+                link.download = 'cv-workspace-backup.json';
+                link.click();
+                window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+              }}
+            >
+              {t('com_cv_state_backup')}
+            </button>
+          )}
+        </div>
         <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4 p-4">
           <label>
             {t('com_cv_upload')}
@@ -273,6 +411,17 @@ export default function CVWorkspace({
             </button>
           </div>
           <span className="text-xs">{t('com_cv_versions')}</span>
+          {versions.length > 0 && (
+            <button
+              className={button}
+              type="button"
+              onClick={() => {
+                if (window.confirm(t('com_cv_clear_versions_confirm'))) setVersions(() => []);
+              }}
+            >
+              {t('com_cv_clear_versions')}
+            </button>
+          )}
           <label>
             {t('com_cv_job')}
             <textarea
@@ -454,7 +603,10 @@ export default function CVWorkspace({
               <select
                 className={field}
                 value={draft.page}
-                onChange={(e) => edit({ page: e.target.value })}
+                onChange={(e) => {
+                  const page = e.target.value;
+                  if (page === 'A4' || page === 'Letter') edit({ page });
+                }}
               >
                 <option value="A4">{t('com_cv_a4')}</option>
                 <option value="Letter">{t('com_cv_letter')}</option>
@@ -543,6 +695,7 @@ export default function CVWorkspace({
       >
         CV
       </button>
+      {dataRouter && <NavigationGuard active={dirty} message={t('com_cv_leave_unsaved')} />}
       {createPortal(renderDialog(), document.body)}
     </>
   );

@@ -276,6 +276,8 @@ it('removes product correlation headers before export', () => {
       'http.request.header.x-librechat-product-submission-id': [id],
       'HTTP.RESPONSE.HEADER.X_LIBRECHAT_PRODUCT_SESSION_ID': id,
       'http.request.header.x_request_id': ['request-123'],
+      'http.request.header.x_cv_scope': 'private-scope',
+      'http.response.header.x-cv-scope': ['private-scope'],
     }),
   ).toEqual({ 'http.request.header.x_request_id': ['request-123'] });
 });
@@ -313,6 +315,7 @@ it.each([
   '/api/cv',
   '/api/cv/',
   '/api/cv/state',
+  '/api/cv/state/v2',
   '/librechat/api/cv/state',
   '/librechat/api/cv',
   '/app/api%2fcv',

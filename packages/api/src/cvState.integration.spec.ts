@@ -1,6 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import request from 'supertest';
+import { cvStateScope } from 'librechat-data-provider';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createMethods, createModels, tenantStorage } from '@librechat/data-schemas';
 import type { EModelEndpoint } from 'librechat-data-provider';
@@ -32,7 +33,10 @@ beforeAll(async () => {
   app.use((req, _res, next) => {
     const userId = req.get('test-user');
     const tenantId = req.get('test-tenant');
-    Object.assign(req, { user: { id: userId } });
+    Object.assign(req, { user: { id: userId, tenantId } });
+    if (req.get('test-scope') === 'automatic' && userId) {
+      req.headers['x-cv-scope'] = cvStateScope({ id: userId, tenantId });
+    }
     void tenantStorage.run({ tenantId }, async () => next());
   });
   app.get('/state', handlers.load);
@@ -54,27 +58,45 @@ it('isolates users and tenants through the HTTP handler and MongoDB', async () =
     other = String(b._id);
   const save = await request(app)
     .put('/state')
+    .set('test-scope', 'automatic')
     .set('test-user', owner)
     .set('test-tenant', 'tenant-a')
     .send({ revision: 0, data });
   expect(save.status).toBe(200);
   const own = await request(app)
     .get('/state')
+    .set('test-scope', 'automatic')
     .set('test-user', owner)
     .set('test-tenant', 'tenant-a');
   expect(own.body.state.draft.text).toBe('Private CV');
   const differentUser = await request(app)
     .get('/state')
+    .set('test-scope', 'automatic')
     .set('test-user', other)
     .set('test-tenant', 'tenant-a');
   expect(differentUser.body.state).toBeNull();
+  const switched = await request(app)
+    .put('/state')
+    .set('test-user', other)
+    .set('test-tenant', 'tenant-a')
+    .set('X-CV-Scope', cvStateScope({ id: owner, tenantId: 'tenant-a' }))
+    .send({ revision: 0, data });
+  expect(switched.status).toBe(403);
+  const stillEmpty = await request(app)
+    .get('/state')
+    .set('test-scope', 'automatic')
+    .set('test-user', other)
+    .set('test-tenant', 'tenant-a');
+  expect(stillEmpty.body.state).toBeNull();
   const differentTenant = await request(app)
     .get('/state')
+    .set('test-scope', 'automatic')
     .set('test-user', owner)
     .set('test-tenant', 'tenant-b');
   expect(differentTenant.body.state).toBeNull();
   const denied = await request(app)
     .put('/state')
+    .set('test-scope', 'automatic')
     .set('test-user', owner)
     .set('test-tenant', 'tenant-b')
     .send({ revision: 1, data });
@@ -89,6 +111,7 @@ it('accepts only one simultaneous update to the same revision', async () => {
   const run = () =>
     request(app)
       .put('/state')
+      .set('test-scope', 'automatic')
       .set('test-user', id)
       .set('test-tenant', 'tenant-a')
       .send({ revision: 0, data });

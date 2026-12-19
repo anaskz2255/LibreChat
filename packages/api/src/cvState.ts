@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { logger } from '@librechat/data-schemas';
+import { cvStateScope } from 'librechat-data-provider';
 import type { createMethods } from '@librechat/data-schemas';
 import type { RequestHandler } from 'express';
 import type { ServerRequest } from './types/http';
@@ -45,6 +46,10 @@ export function createCVStateHandlers({ store, invalidateUser }: Dependencies): 
       res.status(401).json({ error: 'unauthorized' });
       return;
     }
+    if (request.get('X-CV-Scope') !== cvStateScope({ id: userId, tenantId: req.user?.tenantId })) {
+      res.status(403).json({ error: 'session_changed' });
+      return;
+    }
     try {
       const state = await store.getCVWorkspace(userId);
       res.json({ state });
@@ -58,6 +63,10 @@ export function createCVStateHandlers({ store, invalidateUser }: Dependencies): 
     const userId = req.user?.id;
     if (typeof userId !== 'string' || !userId) {
       res.status(401).json({ error: 'unauthorized' });
+      return;
+    }
+    if (request.get('X-CV-Scope') !== cvStateScope({ id: userId, tenantId: req.user?.tenantId })) {
+      res.status(403).json({ error: 'session_changed' });
       return;
     }
     const parsed = payload.safeParse(request.body);

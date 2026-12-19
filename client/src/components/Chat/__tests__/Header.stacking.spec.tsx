@@ -1,6 +1,7 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render as renderBase, screen, fireEvent } from '@testing-library/react';
 import Header from '../Header';
 
 const mockEndpoint = { current: 'agents' };
@@ -14,6 +15,13 @@ const mockRoute: { current: string | undefined } = { current: 'convo-1' };
 const mockStartupConfig: { current: { interface: Record<string, unknown> } | undefined } = {
   current: { interface: {} },
 };
+const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+const render = (ui: React.ReactElement) =>
+  renderBase(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
 const codeConversation = {
   conversationId: 'convo-1',
   codeEnvironmentMode: 'attached',
@@ -25,6 +33,7 @@ const mockConversation: { current: Record<string, unknown> | null } = {
 
 jest.mock('react-router-dom', () => ({
   useParams: () => ({ conversationId: mockRoute.current }),
+  UNSAFE_DataRouterContext: jest.requireActual('react').createContext(null),
 }));
 jest.mock('@librechat/chat/react', () => ({ useIsSubmitting: () => mockRun.submitting }));
 jest.mock('recoil', () => ({
@@ -43,6 +52,7 @@ jest.mock('~/data-provider', () => ({
 }));
 jest.mock('~/hooks', () => ({
   useHasAccess: () => false,
+  useAuthContext: () => ({ user: { id: 'fixture' }, isAuthenticated: true }),
   useLocalize: () => (key: string) => key,
 }));
 jest.mock('~/Providers', () => ({

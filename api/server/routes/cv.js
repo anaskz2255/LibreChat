@@ -30,8 +30,8 @@ const state = createCVStateHandlers({
 const router = express.Router();
 router.use(requireJwtAuth, checkBan);
 router.get('/', strictConfigMiddleware, cvCatalog);
-router.get('/state', documentLimiter, state.load);
-router.put('/state', documentLimiter, state.save);
+router.get('/state/v2', documentLimiter, state.load);
+router.put('/state/v2', documentLimiter, state.save);
 router.post(
   '/',
   (req, res, next) =>
