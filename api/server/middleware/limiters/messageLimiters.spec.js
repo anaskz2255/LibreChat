@@ -129,3 +129,19 @@ it('assigns CV budgets Redis namespaces distinct from message and native file li
   ]);
   expect(mockRateLimit.mock.calls.map(([options]) => options.max)).toEqual([12, 2, 12, 40, 3]);
 });
+
+it.each([
+  [{ MESSAGE_USER_WINDOW: '1.5' }, 90_000],
+  [{ MESSAGE_USER_WINDOW: '0.5' }, 30_000],
+  [{ MESSAGE_USER_WINDOW: '3', CV_ASSIST_USER_WINDOW: '1.5' }, 90_000],
+  [{ MESSAGE_USER_WINDOW: '2' }, 120_000],
+  [{ CV_ASSIST_USER_WINDOW: '0' }, 60_000],
+  [{ CV_ASSIST_USER_WINDOW: '-1' }, 60_000],
+  [{ CV_ASSIST_USER_WINDOW: 'Infinity' }, 60_000],
+  [{ CV_ASSIST_USER_WINDOW: 'invalid' }, 60_000],
+])('keeps the CV assistance rate window for %j', (env, expectedWindow) => {
+  const { createCVLimiters } = require('@librechat/api');
+  mockRateLimit.mockClear();
+  createCVLimiters({ env, limiterCache: jest.fn(), logViolation: jest.fn() });
+  expect(mockRateLimit.mock.calls[1][0].windowMs).toBe(expectedWindow);
+});

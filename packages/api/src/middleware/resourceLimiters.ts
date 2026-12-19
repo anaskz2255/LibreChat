@@ -24,7 +24,13 @@ function resource(
 ) {
   const key = prefix + '_' + scope.toUpperCase();
   const max = parseInt(deps.env[key + '_MAX'] ?? '') || defaultMax;
-  const window = parseInt(deps.env[key + '_WINDOW'] ?? '') || defaultWindow;
+  const rawWindow = deps.env[key + '_WINDOW'];
+  // The chat limiter accepts fractional minutes; keep its CV-assistance fallback equivalent.
+  const parsedWindow = prefix === 'CV_ASSIST' ? Number(rawWindow) : parseInt(rawWindow ?? '');
+  let window = parsedWindow || defaultWindow;
+  if (prefix === 'CV_ASSIST' && (!Number.isFinite(parsedWindow) || parsedWindow <= 0)) {
+    window = defaultWindow;
+  }
   const score = deps.env[prefix + '_VIOLATION_SCORE'] ?? (prefix === 'SHARE' ? 0 : undefined);
   const ipKey =
     prefix === 'SHARE'
