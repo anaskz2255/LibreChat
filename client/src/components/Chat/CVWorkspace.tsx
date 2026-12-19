@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { disabledInkClasses } from '@librechat/client';
 import { apiBaseUrl, cvExportIssues, request } from 'librechat-data-provider';
 import type { TAttachment } from 'librechat-data-provider';
+import { useUnloadGuard } from '~/components/Workspace/Page/guard';
 import { useLocalize } from '~/hooks';
 
 type Catalog = {
@@ -34,6 +35,7 @@ const primary = `${button} bg-surface-submit text-text-on-status hover:bg-surfac
 const blank = { text: '', page: 'A4', template: 'Premium ATS' };
 
 type ExportTarget = { conversationId: string; messageId: string };
+type CVSnapshot = { draft: typeof blank; source: string; job: string };
 
 export default function CVWorkspace({
   target,
@@ -46,7 +48,7 @@ export default function CVWorkspace({
   const modal = useRef<HTMLDialogElement>(null);
   const [catalog, setCatalog] = useState<Catalog>();
   const [draft, setDraft] = useState(blank);
-  const [versions, setVersions] = useState<(typeof blank)[]>([]);
+  const [versions, setVersions] = useState<CVSnapshot[]>([]);
   const [job, setJob] = useState('');
   const [source, setSource] = useState('');
   const [model, setModel] = useState('');
@@ -65,6 +67,8 @@ export default function CVWorkspace({
   const [file, setFile] = useState<{ url: string; name: string }>();
   const exportIssues = cvExportIssues(draft.text);
   const card = catalog?.skills[skill];
+  // Snapshots only live in this mounted view; a download does not preserve source or history.
+  useUnloadGuard(Boolean(draft.text || source || job || versions.length));
   useEffect(
     () => () => {
       if (file) {
@@ -86,9 +90,16 @@ export default function CVWorkspace({
     resetResult();
   }
   function save() {
-    if (draft.text.trim()) {
-      setVersions([draft, ...versions].slice(0, 10));
+    if (draft.text || source || job) {
+      const snapshot = { draft, source, job };
+      setVersions((previous) => [snapshot, ...previous].slice(0, 10));
     }
+  }
+  function restore(snapshot: CVSnapshot) {
+    save();
+    setSource(snapshot.source);
+    setJob(snapshot.job);
+    edit(snapshot.draft);
   }
   async function perform(task: () => Promise<void>, failure: string) {
     setError('');
@@ -130,7 +141,7 @@ export default function CVWorkspace({
         kind: selected.name.split('.').pop()?.toLowerCase(),
         data,
       });
-      setVersions([]);
+      save();
       setJob('');
       setSource(result.text);
       edit({ ...blank, text: result.text });
@@ -245,14 +256,14 @@ export default function CVWorkspace({
               {t('com_cv_save')}
             </button>
             {versions.map((v, i) => (
-              <button key={versions.length - i} className={button} onClick={() => edit(v)}>
+              <button key={versions.length - i} className={button} onClick={() => restore(v)}>
                 {t('com_cv_restore')} {versions.length - i}
               </button>
             ))}
             <button
               className={button}
               onClick={() => {
-                setVersions([]);
+                save();
                 setJob('');
                 setSource('');
                 edit(blank);
