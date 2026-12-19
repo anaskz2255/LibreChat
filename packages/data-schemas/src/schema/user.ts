@@ -26,11 +26,48 @@ const BackupCodeSchema = new Schema(
   { _id: false },
 );
 
+/** Bounded, private CV state. Embedded so account deletion removes it atomically. */
+const cvDraftSchema = new Schema(
+  {
+    text: { type: String, default: '', maxlength: 60000 },
+    page: { type: String, required: true, enum: ['A4', 'Letter'] },
+    template: { type: String, required: true, maxlength: 100 },
+  },
+  { _id: false },
+);
+const cvSnapshotSchema = new Schema(
+  {
+    draft: { type: cvDraftSchema, required: true },
+    source: { type: String, default: '', maxlength: 60000 },
+    job: { type: String, default: '', maxlength: 20000 },
+  },
+  { _id: false },
+);
+const cvWorkspaceSchema = new Schema(
+  {
+    draft: { type: cvDraftSchema, required: true },
+    source: { type: String, default: '', maxlength: 60000 },
+    job: { type: String, default: '', maxlength: 20000 },
+    versions: {
+      type: [cvSnapshotSchema],
+      default: [],
+      validate: {
+        validator: (value: unknown[]) => value.length <= 10,
+        message: 'Too many CV versions',
+      },
+    },
+    revision: { type: Number, required: true, min: 1 },
+    updatedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const userSchema: Schema<IUser> = new Schema<IUser>(
   {
     name: {
       type: String,
     },
+    cvWorkspace: { type: cvWorkspaceSchema, select: false, default: undefined },
     nameUserSet: Boolean,
     username: {
       type: String,
