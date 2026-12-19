@@ -1,0 +1,8 @@
+FROM docker.io/library/node:24.22.3-alpine
+RUN apk add --no-cache python3 py3-pip font-dejavu
+COPY requirements-cv.txt /tmp/requirements-cv.txt
+RUN python3 -m venv /opt/cv && /opt/cv/bin/pip install --no-cache-dir -r /tmp/requirements-cv.txt && mkdir /run/cv && chown node:node /run/cv
+COPY --chown=node:node scripts/cv-worker.cjs scripts/cv_workspace.py scripts/cv_pdf_fonts.py /worker/
+ENV CV_PYTHON=/opt/cv/bin/python
+USER node
+CMD ["sh", "-c", "rm -f /run/cv/documents.sock && exec node /worker/cv-worker.cjs documents /run/cv/documents.sock"]

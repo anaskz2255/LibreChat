@@ -825,7 +825,7 @@ function resolveCanonicalEndpoint(
   }
 }
 
-function resolveCustomBillingConfigSync(
+export function resolveCustomBillingConfigSync(
   customConfig: Partial<TEndpoint>,
   cachedConfig?: EndpointTokenConfig,
 ): EndpointTokenConfig | undefined {

@@ -32,19 +32,19 @@ jest.mock('recoil', () => ({
     selector === 'effectiveEndpoint' ? mockEndpoint.current : false,
 }));
 jest.mock('librechat-data-provider', () => ({
+  ...jest.requireActual('librechat-data-provider'),
   getConfigDefaults: () => ({ interface: {} }),
   Constants: { NEW_CONVO: 'new' },
-  EModelEndpoint: { agents: 'agents' },
   PermissionTypes: { BOOKMARKS: 'bookmarks', MULTI_CONVO: 'multi_convo', TEMPORARY_CHAT: 'temp' },
   Permissions: { USE: 'use' },
-  isAssistantsEndpoint: jest.requireActual('librechat-data-provider').isAssistantsEndpoint,
-  isForcedTemporaryRetention:
-    jest.requireActual('librechat-data-provider').isForcedTemporaryRetention,
 }));
 jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => ({ data: mockStartupConfig.current }),
 }));
-jest.mock('~/hooks', () => ({ useHasAccess: () => false }));
+jest.mock('~/hooks', () => ({
+  useHasAccess: () => false,
+  useLocalize: () => (key: string) => key,
+}));
 jest.mock('~/Providers', () => ({
   useChatContext: () => ({
     conversation: mockConversation.current,
@@ -110,6 +110,15 @@ describe('Header stacking', () => {
     mockEndpoint.current = 'agents';
     mockSmallScreen.current = false;
     mockConversation.current = codeConversation;
+  });
+
+  test('keeps the CV trigger in chat and its dialog outside the message tree', () => {
+    const { container } = render(<Header />);
+    expect(container).toContainElement(screen.getByRole('button', { name: 'com_cv_title' }));
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[aria-label="com_cv_title"]');
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).not.toHaveAttribute('open');
+    expect(container).not.toContainElement(dialog);
   });
 
   test('does not mount the mobile action tree on desktop startup', () => {

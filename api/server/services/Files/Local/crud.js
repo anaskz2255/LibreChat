@@ -30,9 +30,9 @@ const paths = require('~/config/paths');
  *                                          Defaults to 'images' if not specified.
  * @returns {Promise<string>} - A promise that resolves to the path of the saved file.
  */
-async function saveLocalBuffer({ userId, buffer, fileName, basePath = 'images' }) {
+async function saveLocalBuffer({ userId, buffer, fileName, basePath = 'images', beforeWrite }) {
   try {
-    return await saveBufferToLocalPath({ paths, userId, buffer, fileName, basePath });
+    return await saveBufferToLocalPath({ paths, userId, buffer, fileName, basePath, beforeWrite });
   } catch (error) {
     logger.error('[saveLocalBuffer] Error while saving the buffer:', error);
     throw error;

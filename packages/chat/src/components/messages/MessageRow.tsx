@@ -1,7 +1,7 @@
 import { Zap } from 'lucide-react';
 import { cn } from '@librechat/client';
-import { ContentTypes } from 'librechat-data-provider';
-import type { TMessage } from 'librechat-data-provider';
+import { ContentTypes, FileContext } from 'librechat-data-provider';
+import type { TAttachment, TFile, TMessage } from 'librechat-data-provider';
 import type { ReactNode, ReactElement } from 'react';
 import {
   useOffscreenRow,
@@ -120,6 +120,10 @@ export default function MessageRow({
   const isSystem = systemLabel != null && systemLabel !== '';
   const isUserSide = isCreatedByUser && !isSystem;
   const hasFiles = isUserSide && !isEditing && (message?.files?.length ?? 0) > 0;
+  const cvExports = message?.attachments?.filter(
+    (attachment): attachment is TAttachment & Partial<TFile> =>
+      'context' in attachment && attachment.context === FileContext.cv_export,
+  );
   const hasBody =
     !hasFiles ||
     Boolean(
@@ -228,6 +232,11 @@ export default function MessageRow({
                 data-testid="message-body"
               >
                 {children}
+              </div>
+            )}
+            {cvExports && cvExports.length > 0 && (
+              <div className="flex max-w-full flex-wrap gap-2" data-testid="cv-message-attachments">
+                <MessageFiles files={cvExports} />
               </div>
             )}
             <div className={cn('w-full', isUserSide && ['flex justify-end', NAV_CLEARANCE.pad])}>

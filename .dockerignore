@@ -15,3 +15,14 @@ docs
 
 # Ignore all hidden files
 .*
+
+# Runtime files are mounted separately and must never be baked into an image.
+/uploads
+/logs
+/data
+/client/public/images
+/api/logs
+/api/data
+/e2e/storageState*.json
+/e2e/specs/.test-results
+**/.env*

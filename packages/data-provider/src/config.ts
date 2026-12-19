@@ -3635,6 +3635,19 @@ export const rateLimitSchema = z.object({
       userWindowInMinutes: z.number().positive().optional(),
     })
     .optional(),
+  /** Independent per-user budgets for CV document processing and AI assistance. */
+  cvDocuments: z
+    .object({
+      userMax: z.number().int().positive().optional(),
+      userWindowInMinutes: z.number().int().positive().optional(),
+    })
+    .optional(),
+  cvAssist: z
+    .object({
+      userMax: z.number().int().positive().optional(),
+      userWindowInMinutes: z.number().positive().optional(),
+    })
+    .optional(),
   /** Limits GET /prompts/groups/:groupId/resolve; keyed by the authenticated user. */
   promptResolve: z
     .object({

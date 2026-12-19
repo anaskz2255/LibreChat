@@ -6,6 +6,7 @@
  * Servers are recorded by `jest.setup.mongo.cjs`.
  */
 const path = require('path');
+const { createRequire } = require('node:module');
 
 /** `jest-environment-node` ships with `jest` and is not hoisted to the root. */
 const { TestEnvironment } = require(
@@ -16,7 +17,18 @@ const { TestEnvironment } = require(
 
 const key = Symbol.for('librechat.test.mongo');
 
+const requireFromMemoryServer = createRequire(require.resolve('mongodb-memory-server-core'));
+const memoryDriverPath = requireFromMemoryServer.resolve('mongodb');
+
 class MongoEnvironment extends TestEnvironment {
+  constructor(config, context) {
+    super(config, context);
+    this.global[Symbol.for('librechat.test.mongoDriver')] = {
+      path: memoryDriverPath,
+      load: () => requireFromMemoryServer('mongodb'),
+    };
+  }
+
   async teardown() {
     const started = this.global[key];
     /** Replica sets first: stopping a set also stops its member servers. */

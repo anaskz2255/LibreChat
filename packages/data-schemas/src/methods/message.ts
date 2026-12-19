@@ -3,11 +3,12 @@ import {
   Constants,
   backgroundResultMetadata,
   HITL_MESSAGE_FILTER_FIELDS,
+  FileContext,
   isForcedTemporaryRetention,
   RetentionMode,
 } from 'librechat-data-provider';
 import type { ClientSession, DeleteResult, FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
-import type { UserSubmittedMessageFieldPath } from 'librechat-data-provider';
+import type { TFile, UserSubmittedMessageFieldPath } from 'librechat-data-provider';
 import type { SearchParams } from 'meilisearch';
 import type {
   PlaygroundHistory,
@@ -816,7 +817,27 @@ interface MessageSaveMetadata {
   createdAtOnInsert?: Date;
 }
 
+type ExportTarget = {
+  user: string;
+  tenantId?: string;
+  conversationId: string;
+  messageId: string;
+};
+type ExportAttachment = Pick<
+  TFile,
+  'file_id' | 'filename' | 'filepath' | 'type' | 'bytes' | 'user' | 'source' | 'conversationId'
+> & {
+  messageId: string;
+  toolCallId: string;
+};
+
 export interface MessageMethods {
+  getCVExportTarget(target: ExportTarget): Promise<{ expiredAt?: Date | null } | null>;
+  appendCVExport(
+    target: ExportTarget,
+    file: ExportAttachment,
+    holder: { expiredAt?: Date | null },
+  ): Promise<boolean>;
   settleCompactionSnapshot(
     job: {
       streamId: string;
@@ -5202,7 +5223,58 @@ export function createMessageMethods(
     );
   }
 
+  function cvReplyFilter({ user, tenantId, conversationId, messageId }: ExportTarget) {
+    return {
+      user,
+      tenantId: tenantId ?? null,
+      conversationId,
+      messageId,
+      isCreatedByUser: false,
+      $and: [{ $or: [{ isTemporary: false }, { isTemporary: null, expiredAt: null }] }],
+      unfinished: { $ne: true },
+      error: { $ne: true },
+      playgroundOrigin: { $ne: true },
+      ...activeExpirationFilter<IMessage>(),
+    } satisfies FilterQuery<IMessage>;
+  }
+
+  async function getCVExportTarget(target: ExportTarget) {
+    const Conversation = mongoose.models.Conversation as Model<IConversation>;
+    const Message = mongoose.models.Message as Model<IMessage>;
+    const { user, tenantId, conversationId } = target;
+    const [conversation, message] = await Promise.all([
+      Conversation.exists({
+        user,
+        tenantId: tenantId ?? null,
+        conversationId,
+        isTemporary: { $ne: true },
+        subagentThread: null,
+        ...activeExpirationFilter<IConversation>(),
+      }),
+      Message.findOne(cvReplyFilter(target), 'expiredAt').lean<Pick<IMessage, 'expiredAt'>>(),
+    ]);
+    return conversation ? message : null;
+  }
+
+  /** Append a generated output without rewriting content or clobbering other attachments. */
+  async function appendCVExport(
+    target: ExportTarget,
+    file: ExportAttachment,
+    holder: { expiredAt?: Date | null },
+  ) {
+    const Message = mongoose.models.Message as Model<IMessage>;
+    await holdFiles(mongoose, [file.file_id], target, holder);
+    const result = await Message.updateOne(
+      cvReplyFilter(target),
+      { $addToSet: { attachments: { ...file, context: FileContext.cv_export } }, $inc: { __v: 1 } },
+      { timestamps: false },
+    );
+    return result.matchedCount === 1;
+  }
+
   return {
+    getCVExportTarget,
+    appendCVExport,
     hasPersistedPrivateText,
     getPersistedPrivateTextId,
     getPrivateMessageTexts,

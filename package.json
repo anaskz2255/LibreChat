@@ -29,6 +29,7 @@
     "update:sudo": "node config/update.js --sudo",
     "update:deployed": "node config/deployed-update.js",
     "rebase:deployed": "node config/deployed-update.js --rebase",
+    "test:cv": "node scripts/test-cv-skills.js && python3 scripts/test_cv_documents.py && python3 scripts/test_cv_workflow.py && python3 scripts/test_cv_workspace.py",
     "start:deployed": "docker compose -f ./deploy-compose.yml up -d || docker-compose -f ./deploy-compose.yml up -d",
     "stop:deployed": "docker compose -f ./deploy-compose.yml down || docker-compose -f ./deploy-compose.yml down",
     "create-user": "node config/create-user.js",
@@ -218,6 +219,7 @@
     "jest": "^30.2.0",
     "lighthouse": "13.4.1",
     "lint-staged": "^15.4.3",
+    "mongodb": "^6.22.0",
     "prettier": "^3.5.0",
     "prettier-plugin-tailwindcss": "^0.6.11",
     "turbo": "^2.10.5",
@@ -276,7 +278,7 @@
     "hono": "^4.13.18",
     "@hono/node-server": "^2.1.8",
     "monaco-editor": {
-      "dompurify": "3.4.17"
+      "dompurify": "3.5.1"
     },
     "test-exclude": {
       ".": "^8.0.0",
@@ -317,10 +319,18 @@
     "ws": "^8.23.0",
     "@opentelemetry/core": "^2.9.0",
     "@opentelemetry/propagator-jaeger": "^2.10.0",
-    "protobufjs": "^7.6.5",
+    "protobufjs": "^7.6.6",
+    "mongoose@8": {
+      "mongodb": "^6.22.0"
+    },
+    "semver@6": "^6.3.2",
+    "semver@7": "^7.8.6",
     "@grpc/grpc-js": "^1.14.5",
     "gaxios": {
       "uuid": "^11.1.1"
+    },
+    "mongodb-memory-server-core@11": {
+      "mongodb": "^7.9.0"
     }
   },
   "nodemonConfig": {

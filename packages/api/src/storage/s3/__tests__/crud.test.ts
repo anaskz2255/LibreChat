@@ -387,6 +387,26 @@ describe('S3 CRUD', () => {
       expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(1);
     });
 
+    it('does not write bytes if registering its planned address fails', async () => {
+      const { saveBufferToS3 } = await import('../crud');
+      const beforeWrite = jest.fn(async (url) => {
+        expect(url).toContain('signed=true');
+        expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(0);
+        throw new Error('store unavailable');
+      });
+      await expect(
+        saveBufferToS3({
+          userId: 'user123',
+          buffer: Buffer.from('export'),
+          fileName: 'document.pdf',
+          basePath: 'uploads',
+          beforeWrite,
+        }),
+      ).rejects.toThrow('store unavailable');
+      expect(beforeWrite).toHaveBeenCalledTimes(1);
+      expect(s3Mock.commandCalls(PutObjectCommand)).toHaveLength(0);
+    });
+
     it('calls PutObjectCommand with correct parameters', async () => {
       const { saveBufferToS3 } = await import('../crud');
       await saveBufferToS3({

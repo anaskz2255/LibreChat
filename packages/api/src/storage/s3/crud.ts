@@ -355,6 +355,7 @@ export async function saveBufferToS3({
   includeRegionInPath = false,
   useInlinePath,
   urlBuilder,
+  beforeWrite,
   type,
 }: SaveBufferParams & { urlBuilder?: UrlBuilder; type?: string | null }): Promise<string> {
   const key = getS3Key({
@@ -379,9 +380,8 @@ export async function saveBufferToS3({
       throw new Error('[saveBufferToS3] S3 not initialized');
     }
 
-    await s3.send(new PutObjectCommand(params));
     const getUrl = urlBuilder ?? getS3URL;
-    return await getUrl({
+    const urlParams = {
       userId,
       fileName,
       basePath,
@@ -389,7 +389,11 @@ export async function saveBufferToS3({
       storageRegion,
       includeRegionInPath,
       useInlinePath,
-    });
+    };
+    const planned = beforeWrite ? await getUrl(urlParams) : undefined;
+    if (beforeWrite && planned) await beforeWrite(planned);
+    await s3.send(new PutObjectCommand(params));
+    return planned ?? (await getUrl(urlParams));
   } catch (error) {
     logger.error('[saveBufferToS3] Error uploading buffer to S3:', (error as Error).message);
     throw error;

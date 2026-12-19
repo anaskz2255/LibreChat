@@ -5,6 +5,7 @@ import type {
   StatefulCodeEnvironment,
 } from 'librechat-data-provider';
 import type { Document, Types } from 'mongoose';
+import type { CVWorkspaceRecord } from './cvWorkspace';
 
 export interface IUser extends Document {
   _id: Types.ObjectId;
@@ -95,6 +96,8 @@ export interface IUser extends Document {
   /** Field for external source identification (for consistency with TPrincipal schema) */
   idOnTheSource?: string;
   tenantId?: string;
+  /** Private CV data; excluded from ordinary user queries. */
+  cvWorkspace?: CVWorkspaceRecord;
   /** Derived search tokens (see `~/utils/search`); `select: false`. */
   nameTokens?: string[];
   emailTokens?: string[];

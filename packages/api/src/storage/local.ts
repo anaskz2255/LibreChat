@@ -221,18 +221,29 @@ export async function saveLocalBuffer({
   buffer,
   fileName,
   basePath = 'images',
+  beforeWrite,
 }: {
   paths: LocalStoragePaths;
   userId: string;
   buffer: Buffer;
   fileName: string;
   basePath?: 'images' | 'uploads';
+  beforeWrite?: (filepath: string) => Promise<void>;
 }): Promise<string> {
   const directory =
     basePath === 'images'
       ? path.join(paths.publicPath, basePath, userId)
       : path.join(paths.uploads, userId);
   const urlPath = toLocalUrlPath(basePath, userId, fileName);
-  await writeLocalFile(directory, fileName, buffer);
+  if (beforeWrite) {
+    const filePath = resolveContained(directory, fileName);
+    await beforeWrite(urlPath);
+    await mkdir(directory, { recursive: true });
+    // The record is pending until the write finishes. Use its tracked path
+    // directly so a process exit cannot strand a separate temp file.
+    await writeFile(filePath, buffer, { flag: 'wx' });
+  } else {
+    await writeLocalFile(directory, fileName, buffer);
+  }
   return urlPath;
 }
