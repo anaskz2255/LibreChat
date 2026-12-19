@@ -12,6 +12,8 @@ export const handleRateLimits = (rateLimits?: TCustomConfig['rateLimits']): void
 
   const rateLimitKeys = {
     agentEvents: 'AGENT_EVENT',
+    cvDocuments: 'CV_DOCUMENT',
+    cvAssist: 'CV_ASSIST',
     promptResolve: 'PROMPT_RESOLVE',
     fileUploads: RateLimitPrefix.FILE_UPLOAD,
     conversationsImport: RateLimitPrefix.IMPORT,

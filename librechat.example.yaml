@@ -734,6 +734,14 @@ registration:
 #   agentEvents:
 #     userMax: 40
 #     userWindowInMinutes: 1
+#   # Separate per-user CV budgets. Document windows use whole minutes;
+#   # assistance windows may be fractional. Omitted fields use environment fallbacks.
+#   cvDocuments:
+#     userMax: 120
+#     userWindowInMinutes: 15
+#   cvAssist:
+#     userMax: 40
+#     userWindowInMinutes: 1
 #   fileUploads:
 #     ipMax: 100
 #     ipWindowInMinutes: 60  # Rate limit window for file uploads per IP

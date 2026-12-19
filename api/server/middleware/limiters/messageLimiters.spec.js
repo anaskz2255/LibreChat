@@ -130,6 +130,29 @@ it('assigns CV budgets Redis namespaces distinct from message and native file li
   expect(mockRateLimit.mock.calls.map(([options]) => options.max)).toEqual([12, 2, 12, 40, 3]);
 });
 
+it('applies explicit CV budgets instead of their chat and file fallbacks', () => {
+  const { createCVLimiters } = require('@librechat/api');
+  mockRateLimit.mockClear();
+  createCVLimiters({
+    env: {
+      FILE_USAGE_USER_MAX: '99',
+      FILE_USAGE_USER_WINDOW: '30',
+      MESSAGE_USER_MAX: '88',
+      MESSAGE_USER_WINDOW: '5',
+      CV_DOCUMENT_USER_MAX: '25',
+      CV_DOCUMENT_USER_WINDOW: '15',
+      CV_ASSIST_USER_MAX: '4',
+      CV_ASSIST_USER_WINDOW: '0.5',
+    },
+    limiterCache: jest.fn(),
+    logViolation: jest.fn(),
+  });
+  expect(mockRateLimit.mock.calls.map(([options]) => [options.max, options.windowMs])).toEqual([
+    [25, 900_000],
+    [4, 30_000],
+  ]);
+});
+
 it.each([
   [{ MESSAGE_USER_WINDOW: '1.5' }, 90_000],
   [{ MESSAGE_USER_WINDOW: '0.5' }, 30_000],
