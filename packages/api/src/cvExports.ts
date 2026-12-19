@@ -1,8 +1,8 @@
 import { Types } from 'mongoose';
 import { randomUUID } from 'node:crypto';
-import { FileContext, isForcedTemporaryRetention } from 'librechat-data-provider';
+import { FileContext, FileSources, isForcedTemporaryRetention } from 'librechat-data-provider';
 import type { AppConfig, createMethods } from '@librechat/data-schemas';
-import type { FileSources, TFile } from 'librechat-data-provider';
+import type { TFile } from 'librechat-data-provider';
 import type { Request } from 'express';
 import type { StoredUploadCleanup } from './files/orphan';
 import { getStorageMetadata } from './storage/metadata';
@@ -49,6 +49,11 @@ export function createCVExportPublisher(deps: {
     const holder = await deps.db.getCVExportTarget(scope);
     if (!holder) return null;
     const source = deps.getFileStrategy(config);
+    // Firebase and CDN URLs can grant access without LibreChat authorization. S3 bucket
+    // policy is not verified here either. Fail closed until privacy is enforceable.
+    if (source !== FileSources.local && source !== FileSources.azure_blob) {
+      throw new Error('CV attachments require private local or Azure storage');
+    }
     const strategy = deps.getStrategyFunctions(source);
     if (!strategy.saveBuffer || !strategy.deleteFile)
       throw new Error('Unsupported CV file storage');

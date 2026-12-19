@@ -91,6 +91,8 @@ PDF exports use embedded DejaVu for supported scripts and a Japanese CID font fo
 
 ### Storage privacy and recovery
 
+CV chat attachments are restricted to local storage or Azure Blob storage whose container passes the privacy check below. Firebase, CloudFront and S3 are rejected for CV attachments until their effective read access can be verified; other LibreChat file workflows are unchanged. Uncheck **Attach to the latest reply in this chat** to download a PDF or DOCX directly instead. Existing files are not made private or removed by this restriction.
+
 For Azure CV attachments, use a private container and disable anonymous blob access at the storage account. The CV upload checks the container's actual access before writing and rejects public containers or missing permission to inspect their properties. Existing public containers are not modified by the application; review their access and any already uploaded files before using them for CVs.
 
 An interrupted export whose write reports success or failure can be reclaimed through normal storage cleanup if no attachment was published. If the API process dies before releasing its provisioning claim, the pending record and write claim remain. Have an operator quiesce the writer and confirm there are no in-flight provider operations before reconciling the pending record and object. Do not clear a claim based only on its age.

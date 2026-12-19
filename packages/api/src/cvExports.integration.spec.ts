@@ -40,10 +40,10 @@ afterAll(async () => {
 });
 beforeEach(() => jest.clearAllMocks());
 
-function publisher() {
+function publisher(source: FileSources = FileSources.local) {
   return createCVExportPublisher({
     db,
-    getFileStrategy: () => FileSources.local,
+    getFileStrategy: () => source,
     getStrategyFunctions: () => ({ saveBuffer, deleteFile }),
   });
 }
@@ -92,6 +92,25 @@ it('appends PDF and DOCX records to the same reply without replacing the transcr
   const files = await models.File.find({ conversationId: target.conversationId }).lean();
   expect(files).toHaveLength(2);
   expect(files.every((file) => String(file.user) === user && file.expiredAt == null)).toBe(true);
+});
+
+it.each([FileSources.firebase, FileSources.cloudfront, FileSources.s3])(
+  'rejects unverifiable %s storage before generating or writing an attachment',
+  async (source) => {
+    const target = await seed();
+    await expect(publisher(source)(req, user, target, 'pdf', render)).rejects.toThrow(
+      'CV attachments require private local or Azure storage',
+    );
+    expect(render).not.toHaveBeenCalled();
+    expect(saveBuffer).not.toHaveBeenCalled();
+    expect(await models.File.countDocuments({ conversationId: target.conversationId })).toBe(0);
+  },
+);
+
+it('requires an Azure storage adapter to verify privacy before writing', async () => {
+  const target = await seed();
+  await publisher(FileSources.azure_blob)(req, user, target, 'pdf', render);
+  expect(saveBuffer).toHaveBeenCalledWith(expect.objectContaining({ requirePrivate: true }));
 });
 
 it('rejects foreign, temporary, and wrong-conversation targets before generating or storing', async () => {
