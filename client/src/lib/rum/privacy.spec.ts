@@ -312,6 +312,8 @@ it.each([
   '/api/auth/graph-token',
   '/api/cv',
   '/api/cv/',
+  '/api/cv/state',
+  '/librechat/api/cv/state',
   '/librechat/api/cv',
   '/app/api%2fcv',
   '/oauth/openid/callback',

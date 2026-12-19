@@ -2,6 +2,8 @@ const express = require('express');
 const request = require('supertest');
 
 const mockCVHandler = jest.fn((_req, res) => res.sendStatus(200));
+const mockLoad = jest.fn((_req, res) => res.sendStatus(200));
+const mockSave = jest.fn((_req, res) => res.sendStatus(200));
 const mockBudget = () => {
   const used = new Map();
   return (req, res, next) => {
@@ -12,10 +14,11 @@ const mockBudget = () => {
 };
 jest.mock('~/server/middleware', () => ({
   requireJwtAuth: (req, _res, next) => {
+    if (req.get('X-Test-Unauthenticated')) return _res.sendStatus(401);
     req.user = { id: req.get('X-Test-User') || 'fixture' };
     next();
   },
-  checkBan: (_req, _res, next) => next(),
+  checkBan: (req, res, next) => (req.get('X-Test-Banned') ? res.sendStatus(403) : next()),
 }));
 jest.mock('~/server/middleware/config/app', () => ({
   strictConfigMiddleware: (_req, _res, next) => next(),
@@ -25,6 +28,8 @@ jest.mock('@librechat/api', () => ({
   cvCatalog: jest.fn(),
   cvHandler: () => mockCVHandler,
   createCVExportPublisher: jest.fn(),
+  createCVStateHandlers: () => ({ load: mockLoad, save: mockSave }),
+  invalidateCachedAuthUserDoc: jest.fn(),
 }));
 jest.mock('~/cache', () => ({}));
 jest.mock('~/models', () => ({}));
@@ -62,4 +67,21 @@ it('keeps CV document and AI quotas independent of chat and native files', async
     'assist',
     'assist',
   ]);
+});
+
+it('protects state reads and writes with authentication, ban checks, and the document quota', async () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/cv', require('./cv'));
+  await request(app).get('/cv/state').set('X-Test-Unauthenticated', 'yes').expect(401);
+  await request(app).put('/cv/state').set('X-Test-Unauthenticated', 'yes').expect(401);
+  await request(app).get('/cv/state').set('X-Test-Banned', 'yes').expect(403);
+  await request(app).put('/cv/state').set('X-Test-Banned', 'yes').expect(403);
+  expect(mockLoad).not.toHaveBeenCalled();
+  expect(mockSave).not.toHaveBeenCalled();
+  await request(app).get('/cv/state').set('X-Test-User', 'state-user').expect(200);
+  await request(app).put('/cv/state').set('X-Test-User', 'state-user').expect(200);
+  await request(app).put('/cv/state').set('X-Test-User', 'state-user').expect(429);
+  expect(mockLoad).toHaveBeenCalledTimes(1);
+  expect(mockSave).toHaveBeenCalledTimes(1);
 });

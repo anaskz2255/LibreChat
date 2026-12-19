@@ -1,9 +1,16 @@
 const express = require('express');
-const { cvCatalog, cvHandler, createCVExportPublisher } = require('@librechat/api');
+const {
+  cvCatalog,
+  cvHandler,
+  createCVExportPublisher,
+  createCVStateHandlers,
+  invalidateCachedAuthUserDoc,
+} = require('@librechat/api');
+const { CacheKeys } = require('librechat-data-provider');
 const { requireJwtAuth, checkBan } = require('~/server/middleware');
 const { strictConfigMiddleware } = require('~/server/middleware/config/app');
 const { createCVLimiters, limiterCache, removePorts } = require('@librechat/api');
-const { logViolation } = require('~/cache');
+const { logViolation, getLogStores } = require('~/cache');
 const { getFileStrategy } = require('~/server/utils/getFileStrategy');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const paths = require('~/config/paths');
@@ -15,9 +22,16 @@ const { documentLimiter, assistLimiter } = createCVLimiters({
   removePorts,
   logViolation,
 });
+const state = createCVStateHandlers({
+  store: db,
+  invalidateUser: (userId) =>
+    invalidateCachedAuthUserDoc(getLogStores(CacheKeys.AUTH_USER_DOC), { userId }),
+});
 const router = express.Router();
 router.use(requireJwtAuth, checkBan);
 router.get('/', strictConfigMiddleware, cvCatalog);
+router.get('/state', documentLimiter, state.load);
+router.put('/state', documentLimiter, state.save);
 router.post(
   '/',
   (req, res, next) =>
