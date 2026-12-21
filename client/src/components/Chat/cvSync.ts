@@ -100,7 +100,7 @@ export class CVSync {
   }
 
   /** Discarding a conflict must be confirmed by the UI; failed loads retain local data. */
-  async load(discard = false) {
+  async load(discard = false, onDiscard?: () => void) {
     if (
       !['idle', 'loadError'].includes(this.view.phase) &&
       !(discard && this.view.phase === 'conflict')
@@ -125,6 +125,7 @@ export class CVSync {
       this.serial = 0;
       this.confirmed = 0;
       this.pending = null;
+      if (previous === 'conflict') onDiscard?.();
       this.emit('saved', this.baseline ?? empty);
     } catch {
       if (this.active && epoch === this.epoch)

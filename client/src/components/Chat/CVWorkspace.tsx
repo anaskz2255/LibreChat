@@ -336,8 +336,16 @@ function CVWorkspaceEditor({ target, onAttached, scope }: Props & { scope: strin
             <button
               className={button}
               type="button"
+              disabled={busy}
               onClick={() => {
-                if (window.confirm(t('com_cv_state_reload_confirm'))) void sync.load(true);
+                if (window.confirm(t('com_cv_state_reload_confirm'))) {
+                  void sync.load(true, () => {
+                    setApproved(false);
+                    setFile(undefined);
+                    setAttached(false);
+                    resetResult();
+                  });
+                }
               }}
             >
               {t('com_cv_state_reload')}

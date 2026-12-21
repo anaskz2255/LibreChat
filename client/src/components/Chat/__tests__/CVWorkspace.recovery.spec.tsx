@@ -192,6 +192,66 @@ it('keeps local edits after a conflict until the user confirms reloading', async
   confirm.mockRestore();
 });
 
+it('invalidates approval and derived output only after a successful conflict reload', async () => {
+  const { CVStateError } = jest.requireActual('librechat-data-provider');
+  const remote = {
+    draft: { text: 'Other tab', page: 'A4', template: 'Premium ATS' },
+    source: '',
+    job: '',
+    versions: [],
+    revision: 1,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  load
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(remote)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(remote);
+  saveState.mockRejectedValueOnce(new CVStateError(409));
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = jest.fn(() => 'blob:cv');
+  URL.revokeObjectURL = jest.fn();
+  (request.authenticatedFetch as jest.Mock).mockResolvedValue({
+    ok: true,
+    blob: async () => new Blob(['pdf']),
+  });
+  post.mockResolvedValueOnce({ coverage: 50, matched: [], missing: [], sections: [], weak: [] });
+  let unmount: (() => void) | undefined;
+  try {
+    ({ unmount } = await openWorkspace());
+    fireEvent.change(screen.getByLabelText('com_cv_draft'), { target: { value: 'Local draft' } });
+    fireEvent.click(screen.getByLabelText('com_cv_approve'));
+    fireEvent.click(screen.getByRole('button', { name: 'com_cv_analyse' }));
+    await screen.findByText('com_cv_coverage: 50%');
+    fireEvent.click(screen.getByRole('button', { name: 'com_cv_create PDF' }));
+    await screen.findByRole('link', { name: 'com_cv_download document.pdf' });
+    fireEvent.click(screen.getByRole('button', { name: 'com_cv_state_save_now' }));
+    await screen.findByText('com_cv_state_conflict');
+    fireEvent.click(screen.getByRole('button', { name: 'com_cv_state_reload' }));
+    expect(screen.getByLabelText('com_cv_approve')).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'com_cv_state_reload' }));
+    await screen.findByText('com_cv_state_conflict');
+    expect(screen.getByLabelText('com_cv_approve')).toBeChecked();
+    expect(screen.getByText('com_cv_coverage: 50%')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'com_cv_download document.pdf' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'com_cv_state_reload' }));
+    await waitFor(() => expect(screen.getByLabelText('com_cv_draft')).toHaveValue('Other tab'));
+    expect(screen.getByLabelText('com_cv_approve')).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'com_cv_create PDF' })).toBeDisabled();
+    expect(screen.queryByText('com_cv_coverage: 50%')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'com_cv_download document.pdf' }),
+    ).not.toBeInTheDocument();
+  } finally {
+    unmount?.();
+    confirm.mockRestore();
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+  }
+});
+
 it('clears an in-memory draft when the account or tenant changes', async () => {
   const { rerender } = await openWorkspace();
   fireEvent.change(screen.getByLabelText('com_cv_draft'), { target: { value: 'Private to A' } });
