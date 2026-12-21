@@ -1288,7 +1288,7 @@ export default function mongoMeili(schema: Schema, options: MongoMeiliOptions): 
   );
 
   // Register Mongoose hooks
-  schema.pre('save', function (this: DocumentWithMeiliIndex, next) {
+  schema.pre('save', function (this: DocumentWithMeiliIndex) {
     if (hasSchemaPath(schema, 'isTemporary')) {
       captureExplicitTemporaryFlag(this);
     }
@@ -1305,7 +1305,6 @@ export default function mongoMeili(schema: Schema, options: MongoMeiliOptions): 
       this.markModified('_meiliIndex');
       this.markModified('_meiliIndexAttempted');
     }
-    next();
   });
 
   schema.post('save', function (doc: DocumentWithMeiliIndex, next) {
@@ -1319,9 +1318,8 @@ export default function mongoMeili(schema: Schema, options: MongoMeiliOptions): 
     }
   });
 
-  schema.pre('findOneAndUpdate', function (next) {
+  schema.pre('findOneAndUpdate', function () {
     if (queriesWithoutMeiliIndexing.has(this)) {
-      next();
       return;
     }
     const query = this as Query<unknown, unknown>;
@@ -1348,7 +1346,6 @@ export default function mongoMeili(schema: Schema, options: MongoMeiliOptions): 
         queriesWithInjectedPrivatePath.add(query);
       }
     }
-    next();
   });
 
   schema.post('updateOne', function (doc: DocumentWithMeiliIndex, next) {
@@ -1374,9 +1371,9 @@ export default function mongoMeili(schema: Schema, options: MongoMeiliOptions): 
   });
 
   // Pre-deleteMany hook: remove corresponding documents from MeiliSearch when multiple documents are deleted.
-  schema.pre('deleteMany', async function (next) {
+  schema.pre('deleteMany', async function () {
     if (!meiliEnabled) {
-      return next();
+      return;
     }
 
     try {
@@ -1416,7 +1413,7 @@ export default function mongoMeili(schema: Schema, options: MongoMeiliOptions): 
           await Promise.all(promises);
         });
       }
-      return next();
+      return;
     } catch (error) {
       if (meiliEnabled) {
         logger.error(
@@ -1424,7 +1421,7 @@ export default function mongoMeili(schema: Schema, options: MongoMeiliOptions): 
           error,
         );
       }
-      return next();
+      return;
     }
   });
 
