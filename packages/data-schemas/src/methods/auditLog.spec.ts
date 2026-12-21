@@ -220,6 +220,8 @@ describe('auditLog methods', () => {
       ).rejects.toThrow(/append-only/);
       await expect(AuditLog.updateMany({}, { seq: 9 })).rejects.toThrow(/append-only/);
       await expect(AuditLog.findOneAndUpdate({}, { seq: 9 })).rejects.toThrow(/append-only/);
+      await expect(AuditLog.findOneAndReplace({}, { seq: 9 })).rejects.toThrow(/append-only/);
+      await expect(AuditLog.replaceOne({}, { seq: 9 })).rejects.toThrow(/append-only/);
       await expect(AuditLog.deleteOne({ chainKey: CK_A })).rejects.toThrow(/append-only/);
       await expect(AuditLog.deleteMany({ chainKey: CK_A })).rejects.toThrow(/append-only/);
       await expect(AuditLog.findOneAndDelete({})).rejects.toThrow(/append-only/);
@@ -231,6 +233,9 @@ describe('auditLog methods', () => {
       expect(doc).not.toBeNull();
       await expect(doc!.save()).rejects.toThrow(/append-only/);
       await expect(doc!.deleteOne()).rejects.toThrow(/append-only/);
+      await expect(doc!.updateOne({ $set: { action: 'grant.removed' } })).rejects.toThrow(
+        /append-only/,
+      );
     });
 
     it('rejects bulkWrite (which would bypass query/document middleware)', async () => {
