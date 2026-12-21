@@ -97,7 +97,7 @@ For Azure CV attachments, use a private container and disable anonymous blob acc
 
 An interrupted export whose write reports success or failure can be reclaimed through normal storage cleanup if no attachment was published. If the API process dies before releasing its provisioning claim, the pending record and write claim remain. Have an operator quiesce the writer and confirm there are no in-flight provider operations before reconciling the pending record and object. Do not clear a claim based only on its age.
 
-Each document worker permits at most one in-flight job per account and two overall. Saturated workers return a retryable 429. CV document and assistance requests use independent per-user counters. Configure their limits in `librechat.yaml`:
+Each document worker permits at most one in-flight job per account and two overall. Saturated workers return a retryable 429. CV document and assistance requests use independent per-user counters. Configure their limits in the YAML file selected by `CONFIG_PATH`:
 
 ```yaml
 rateLimits:
@@ -109,7 +109,9 @@ rateLimits:
     userWindowInMinutes: 1
 ```
 
-Maximums must be positive whole numbers. Document windows must be positive whole minutes; assistance windows may be fractional. YAML values override the corresponding `CV_DOCUMENT_USER_MAX`, `CV_DOCUMENT_USER_WINDOW`, `CV_ASSIST_USER_MAX`, and `CV_ASSIST_USER_WINDOW` environment variables. When a CV-specific value is absent, the document limit falls back to `FILE_USAGE_USER_MAX` or `FILE_USAGE_USER_WINDOW`, and assistance falls back to `MESSAGE_USER_MAX` or `MESSAGE_USER_WINDOW`; defaults are 120 requests per 15 minutes and 40 requests per minute respectively. Restart the API after changing its configuration.
+Both CV Compose profiles set `CONFIG_PATH` to `/app/config/pirouter.yaml` inside the image. Add this block to the checked-out `config/pirouter.yaml` and rebuild the API image with the appropriate profile, or mount an updated configuration at that path. Editing an unrelated `librechat.yaml` has no effect on these profiles. For a direct Node deployment, edit the file specified by its `CONFIG_PATH`.
+
+Maximums must be positive whole numbers. Document windows must be positive whole minutes; assistance windows may be fractional. YAML values override the corresponding `CV_DOCUMENT_USER_MAX`, `CV_DOCUMENT_USER_WINDOW`, `CV_ASSIST_USER_MAX`, and `CV_ASSIST_USER_WINDOW` environment variables. The local CV Compose profile passes its configured `env_file` to the API. The production profile uses `--env-file` for Compose interpolation but does not pass these four variables to the container: to use them there, add the desired variables under the API service `environment` in a Compose override and include that override when starting the stack. Setting them only in `cv.env` is not enough. When a CV-specific value is absent, the document limit falls back to `FILE_USAGE_USER_MAX` or `FILE_USAGE_USER_WINDOW`, and assistance falls back to `MESSAGE_USER_MAX` or `MESSAGE_USER_WINDOW`; defaults are 120 requests per 15 minutes and 40 requests per minute respectively. Restart the API after changing its configuration.
 
 ## Optional isolated Python
 
