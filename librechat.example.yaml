@@ -734,6 +734,14 @@ registration:
 #   agentEvents:
 #     userMax: 40
 #     userWindowInMinutes: 1
+#   # Separate per-user CV budgets. Document windows use whole minutes;
+#   # assistance windows may be fractional. Omitted fields use environment fallbacks.
+#   cvDocuments:
+#     userMax: 120
+#     userWindowInMinutes: 15
+#   cvAssist:
+#     userMax: 40
+#     userWindowInMinutes: 1
 #   fileUploads:
 #     ipMax: 100
 #     ipWindowInMinutes: 60  # Rate limit window for file uploads per IP
@@ -1545,6 +1553,17 @@ endpoints:
   #     #     deploymentName: claude-3-5-haiku@20241022  # Override for this model
 
   custom:
+    # DeepSeek official OpenAI-compatible endpoint
+    - name: 'DeepSeek'
+      apiKey: '${DEEPSEEK_API_KEY}'
+      baseURL: 'https://api.deepseek.com/v1'
+      models:
+        default: ['deepseek-chat', 'deepseek-reasoner']
+        fetch: false
+      titleConvo: true
+      titleModel: 'deepseek-chat'
+      modelDisplayLabel: 'DeepSeek'
+
     # xAI: Grok 4.7 uses the existing OpenAI-compatible chat and agent paths.
     # https://docs.x.ai/developers/grok-4-7
     # Set XAI_API_KEY in your environment. No separate SpaceXAI provider is needed.

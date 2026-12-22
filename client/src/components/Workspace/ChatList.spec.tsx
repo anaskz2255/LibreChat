@@ -135,10 +135,14 @@ describe('workspace chat list', () => {
 
   it('marks a running chat', () => {
     mockActiveJobIds = ['id-1'];
-    renderList({ conversations: [convo('id-0', 'Idle'), convo('id-1', 'Running')] });
-    const rows = screen.getAllByTestId('convo');
-    expect(rows[0]).toHaveAttribute('data-generating', 'false');
-    expect(rows[1]).toHaveAttribute('data-generating', 'true');
+    renderList({
+      conversations: [
+        { ...convo('id-0', 'Idle'), updatedAt: '2025-01-02T12:00:00.000Z' },
+        { ...convo('id-1', 'Running'), updatedAt: '2025-01-03T12:00:00.000Z' },
+      ],
+    });
+    expect(screen.getByText('Idle')).toHaveAttribute('data-generating', 'false');
+    expect(screen.getByText('Running')).toHaveAttribute('data-generating', 'true');
   });
 
   it('fetches the next page when the end of the loaded chats is in reach', () => {

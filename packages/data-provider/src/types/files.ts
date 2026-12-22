@@ -33,6 +33,7 @@ export enum FileContext {
   assistants_output = 'assistants_output',
   message_attachment = 'message_attachment',
   run_artifact = 'run_artifact',
+  cv_export = 'cv_export',
   skill_file = 'skill_file',
   filename = 'filename',
   updatedAt = 'updatedAt',

@@ -1896,6 +1896,40 @@ describe('agent event runtime config', () => {
     });
   });
 
+  it('accepts independent CV rate limits, including fractional assistance windows', () => {
+    const result = configSchema.safeParse({
+      version: '1.0',
+      rateLimits: {
+        cvDocuments: { userMax: 120, userWindowInMinutes: 15 },
+        cvAssist: { userMax: 40, userWindowInMinutes: 0.5 },
+      },
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) {
+      return;
+    }
+    expect(result.data.rateLimits?.cvDocuments).toEqual({ userMax: 120, userWindowInMinutes: 15 });
+    expect(result.data.rateLimits?.cvAssist).toEqual({ userMax: 40, userWindowInMinutes: 0.5 });
+  });
+
+  it.each([
+    ['cvDocuments', 'userMax', 0],
+    ['cvDocuments', 'userMax', 1.5],
+    ['cvDocuments', 'userWindowInMinutes', 0.5],
+    ['cvDocuments', 'userWindowInMinutes', -1],
+    ['cvAssist', 'userMax', 0],
+    ['cvAssist', 'userMax', 1.5],
+    ['cvAssist', 'userWindowInMinutes', 0],
+    ['cvAssist', 'userWindowInMinutes', Infinity],
+  ])('rejects invalid %s.%s = %s', (key, field, value) => {
+    expect(
+      configSchema.safeParse({
+        version: '1.0',
+        rateLimits: { [key]: { [field]: value } },
+      }).success,
+    ).toBe(false);
+  });
+
   it('accepts a configured prompt resolve rate limit', () => {
     const result = configSchema.safeParse({
       version: '1.0',

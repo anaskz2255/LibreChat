@@ -19,7 +19,7 @@ const URL_ATTRIBUTE =
   /^(?:data-)?(?:href|src|url|uri|action|formaction|poster|cite|background|data|xlink:href)$/i;
 const URL_SPAN_ATTRIBUTE = /url|uri|href|referr?er|^http\.target$|location/i;
 const HEADER_SPAN_ATTRIBUTE = /^http\.(?:request|response)\.header\.(.+)$/i;
-const CREDENTIAL_HEADER = /authorization|cookie|apikey|token|signature/i;
+const CREDENTIAL_HEADER = /authorization|cookie|apikey|token|signature|^xcvscope$/i;
 /** The SDK lowercases header names and replaces hyphens with underscores. */
 const normalizeHeader = (name: string) => name.replace(/[-_]/g, '').toLowerCase();
 /** Product correlation IDs go only to the product sink, so RUM data cannot join product events. */
@@ -30,6 +30,8 @@ const BODY_SPAN_ATTRIBUTE = /^http\.(?:request|response)\.body$/i;
 const CREDENTIAL_ROUTES = [
   /\/oauth\/(?:google|facebook|openid|github|discord|apple|saml)(?:\/callback)?\/?$/i,
   /\/api\/(?:auth|keys|api-keys)(?:\/|$)/i,
+  // CV imports, drafts, job descriptions and generated documents contain personal data.
+  /\/api\/cv(?:\/|$)/i,
   /\/api\/user\/(?:verify|email)(?:\/|$)/i,
   /\/api\/user\/(?:plugins|delete)\/?$/i,
   /\/api\/admin\/(?:login|oauth|config)(?:\/|$)/i,

@@ -65,6 +65,25 @@ describe('local storage writes', () => {
     expect(await fs.readFile(path.join(paths.uploads, 'user1', 'b.txt'), 'utf8')).toBe('doc');
   });
 
+  it('registers the new upload path before writing its data', async () => {
+    const paths = { publicPath: dir, uploads: path.join(dir, 'uploads') };
+    const target = path.join(paths.uploads, 'user1', 'document.pdf');
+    const beforeWrite = jest.fn(async (url) => {
+      expect(url).toBe('/uploads/user1/document.pdf');
+      await expect(fs.stat(target)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+    await saveLocalBuffer({
+      paths,
+      userId: 'user1',
+      buffer: Buffer.from('export'),
+      fileName: 'document.pdf',
+      basePath: 'uploads',
+      beforeWrite,
+    });
+    expect(beforeWrite).toHaveBeenCalledTimes(1);
+    expect(await fs.readdir(path.dirname(target))).toEqual(['document.pdf']);
+  });
+
   const names = [['q#1 100%25&x=1.png', 'q%231%20100%2525%26x%3D1.png']];
   if (process.platform !== 'win32') {
     names.push(['q#1 100%25?x=1.png', 'q%231%20100%2525%3Fx%3D1.png']);

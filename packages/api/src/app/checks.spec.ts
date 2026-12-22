@@ -390,6 +390,24 @@ describe('handleRateLimits', () => {
     expect(process.env.AGENT_EVENT_USER_WINDOW).toEqual('2');
   });
 
+  it('sets independent CV limits and preserves unspecified environment settings', () => {
+    process.env.CV_DOCUMENT_USER_MAX = '9';
+    process.env.CV_DOCUMENT_USER_WINDOW = '10';
+    process.env.CV_ASSIST_USER_MAX = '6';
+    process.env.CV_ASSIST_USER_WINDOW = '2';
+    process.env.MESSAGE_USER_MAX = '100';
+    handleRateLimits({
+      cvDocuments: { userMax: 25 },
+      cvAssist: { userMax: 4, userWindowInMinutes: 0.5 },
+    });
+
+    expect(process.env.CV_DOCUMENT_USER_MAX).toEqual('25');
+    expect(process.env.CV_DOCUMENT_USER_WINDOW).toEqual('10');
+    expect(process.env.CV_ASSIST_USER_MAX).toEqual('4');
+    expect(process.env.CV_ASSIST_USER_WINDOW).toEqual('0.5');
+    expect(process.env.MESSAGE_USER_MAX).toEqual('100');
+  });
+
   it('should set the prompt resolve rate limit', () => {
     handleRateLimits({
       promptResolve: {

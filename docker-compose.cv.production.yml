@@ -1,0 +1,102 @@
+# Use a private --env-file outside the checkout. See docs/CV-workspace.md.
+name: librechat-cv-production
+services:
+  proxy:
+    image: docker.io/library/caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    command:
+      - caddy
+      - reverse-proxy
+      - --from
+      - https://${CV_DOMAIN:?Set the public DNS hostname}
+      - --to
+      - api:3080
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - certificates:/data
+      - caddy_config:/config
+    depends_on: [api]
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '3080'
+      DOMAIN_CLIENT: https://${CV_DOMAIN:?Set the public DNS hostname}
+      DOMAIN_SERVER: https://${CV_DOMAIN:?Set the public DNS hostname}
+      TRUST_PROXY: '1'
+      SESSION_COOKIE_SECURE: 'true'
+      ALLOW_REGISTRATION: 'false'
+      ALLOW_SOCIAL_REGISTRATION: 'false'
+      ALLOW_UNVERIFIED_EMAIL_LOGIN: 'false'
+      ALLOW_EMAIL_LOGIN: 'true'
+      JWT_SECRET: ${JWT_SECRET:?Set a unique signing secret}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set a separate refresh secret}
+      CREDS_KEY: ${CREDS_KEY:?Set 32 random bytes in hex}
+      CREDS_IV: ${CREDS_IV:?Set 16 random bytes in hex}
+      PIROUTER_API_KEY: ${PIROUTER_API_KEY:-}
+      CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+      CONFIG_PATH: /app/config/pirouter.yaml
+      CV_ENABLE_PYTHON: 'false'
+      CV_DOCUMENT_SOCKET: /run/cv/documents.sock
+      DEBUG_LOGGING: 'false'
+      DEBUG_CONSOLE: 'false'
+      DEBUG_OPENAI: 'false'
+      SEARCH: 'false'
+      SCHEDULES_SINGLE_PROCESS: 'true'
+      MONGO_URI: mongodb://mongodb:27017/LibreChat
+    networks: [default, database]
+    depends_on:
+      documents:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    volumes:
+      - worker:/run/cv:ro
+      - uploads:/app/uploads
+      - images:/app/client/public/images
+      - data:/app/data
+  documents:
+    build:
+      context: .
+      dockerfile: scripts/Dockerfile.documents
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1280m
+    cpus: 1.5
+    pids_limit: 48
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=32m']
+    volumes:
+      - worker:/run/cv
+    healthcheck:
+      test: ['CMD', 'test', '-S', '/run/cv/documents.sock']
+      interval: 5s
+      retries: 10
+  mongodb:
+    image: docker.io/library/mongo:8.0.20
+    restart: unless-stopped
+    networks: [database]
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand({ ping: 1 })']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - db:/data/db
+networks:
+  database:
+    internal: true
+volumes:
+  worker:
+  db:
+  uploads:
+  images:
+  data:
+  certificates:
+  caddy_config:

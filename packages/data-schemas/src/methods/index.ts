@@ -167,6 +167,7 @@ import {
   type ParentSubagentThreadRecord,
 } from './conversation';
 import { createChatProjectMethods, type ChatProjectMethods } from './chatProject';
+import { createCVWorkspaceMethods, type CVWorkspaceMethods } from './cvWorkspace';
 import { createConversationMetadataMethods } from './conversationMetadata';
 import type { ConversationMetadataMethods } from './conversationMetadata';
 export type {
@@ -379,6 +380,7 @@ export type AllMethods = {
   ConversationMethods &
   ConversationMetadataMethods &
   ChatProjectMethods &
+  CVWorkspaceMethods &
   TxMethods &
   TransactionMethods &
   SpendTokensMethods &
@@ -650,6 +652,7 @@ export function createMethods(
     ...conversationMethods,
     ...createConversationMetadataMethods(mongoose),
     ...createChatProjectMethods(mongoose),
+    ...createCVWorkspaceMethods(mongoose),
     /* Tier 3 */
     ...txMethods,
     ...transactionMethods,

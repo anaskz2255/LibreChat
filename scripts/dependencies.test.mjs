@@ -447,7 +447,11 @@ test('the lockfile retains patched database, HTTP, XML, and matcher dependencies
   const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
   const { satisfies } = require('semver');
   const ranges = {
-    mongoose: '^8.24.7',
+    mongoose: '^8.24.10 || >=9.11.5',
+    dompurify: '>=3.5.1',
+    vite: '^8.3.7',
+    protobufjs: '^7.6.6 || >=8.0.0',
+    semver: '^6.3.2 || >=7.8.6',
     '@opentelemetry/instrumentation-http': '>=0.222.0',
     hono: '^4.13.16',
     '@hono/node-server': '^2.1.6',
@@ -461,6 +465,20 @@ test('the lockfile retains patched database, HTTP, XML, and matcher dependencies
     assert.ok(entries.length, name);
     for (const [path, { version }] of entries) {
       assert.ok(satisfies(version, range), `${path}: ${version}`);
+    }
+  }
+});
+
+test('MongoDB drivers and production selector parsers retain their patched floors', () => {
+  const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  const { satisfies } = require('semver');
+  for (const [path, { dev, version }] of Object.entries(lock.packages)) {
+    if (path === 'node_modules/mongodb' || path.endsWith('/node_modules/mongodb')) {
+      const range = dev ? '^7.9.0' : '^6.22.0 || ^7.9.0';
+      assert.ok(satisfies(version, range), `${path}: ${version}`);
+    }
+    if (!dev && (path === 'node_modules/css-what' || path.endsWith('/node_modules/css-what'))) {
+      assert.ok(satisfies(version, '>=8.1.0'), `${path}: ${version}`);
     }
   }
 });

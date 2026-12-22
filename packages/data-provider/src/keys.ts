@@ -29,6 +29,7 @@ export enum QueryKeys {
   conversationTraceRecords = 'conversationTraceRecords',
   conversationTraceRecord = 'conversationTraceRecord',
   user = 'user',
+  cvState = 'cvState',
   passkeys = 'passkeys',
   name = 'name', // user key name
   models = 'models',
@@ -233,6 +234,8 @@ export enum MutationKeys {
   fileUpload = 'fileUpload',
   fileDelete = 'fileDelete',
   fileUsage = 'fileUsage',
+  loadCVState = 'loadCVState',
+  saveCVState = 'saveCVState',
   updatePreset = 'updatePreset',
   deletePreset = 'deletePreset',
   loginUser = 'loginUser',

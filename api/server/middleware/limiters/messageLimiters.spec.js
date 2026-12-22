@@ -103,3 +103,68 @@ describe('message rate limiter violation payload', () => {
     );
   });
 });
+
+it('assigns CV budgets Redis namespaces distinct from message and native file limits', () => {
+  const {
+    createCVLimiters,
+    createFileUsageLimiter,
+    createMessageLimiters,
+  } = require('@librechat/api');
+  mockRateLimit.mockClear();
+  const deps = {
+    env: { FILE_USAGE_USER_MAX: '12', MESSAGE_USER_MAX: '3', CV_ASSIST_USER_MAX: '2' },
+    limiterCache: jest.fn(),
+    logViolation: jest.fn(),
+    denyRequest: jest.fn(),
+  };
+  createCVLimiters(deps);
+  createFileUsageLimiter(deps);
+  createMessageLimiters(deps);
+  expect(deps.limiterCache.mock.calls.map(([namespace]) => namespace)).toEqual([
+    'cv_document_user_limiter',
+    'cv_assist_user_limiter',
+    'file_usage_user_limiter',
+    'message_ip_limiter',
+    'message_user_limiter',
+  ]);
+  expect(mockRateLimit.mock.calls.map(([options]) => options.max)).toEqual([12, 2, 12, 40, 3]);
+});
+
+it('applies explicit CV budgets instead of their chat and file fallbacks', () => {
+  const { createCVLimiters } = require('@librechat/api');
+  mockRateLimit.mockClear();
+  createCVLimiters({
+    env: {
+      FILE_USAGE_USER_MAX: '99',
+      FILE_USAGE_USER_WINDOW: '30',
+      MESSAGE_USER_MAX: '88',
+      MESSAGE_USER_WINDOW: '5',
+      CV_DOCUMENT_USER_MAX: '25',
+      CV_DOCUMENT_USER_WINDOW: '15',
+      CV_ASSIST_USER_MAX: '4',
+      CV_ASSIST_USER_WINDOW: '0.5',
+    },
+    limiterCache: jest.fn(),
+    logViolation: jest.fn(),
+  });
+  expect(mockRateLimit.mock.calls.map(([options]) => [options.max, options.windowMs])).toEqual([
+    [25, 900_000],
+    [4, 30_000],
+  ]);
+});
+
+it.each([
+  [{ MESSAGE_USER_WINDOW: '1.5' }, 90_000],
+  [{ MESSAGE_USER_WINDOW: '0.5' }, 30_000],
+  [{ MESSAGE_USER_WINDOW: '3', CV_ASSIST_USER_WINDOW: '1.5' }, 90_000],
+  [{ MESSAGE_USER_WINDOW: '2' }, 120_000],
+  [{ CV_ASSIST_USER_WINDOW: '0' }, 60_000],
+  [{ CV_ASSIST_USER_WINDOW: '-1' }, 60_000],
+  [{ CV_ASSIST_USER_WINDOW: 'Infinity' }, 60_000],
+  [{ CV_ASSIST_USER_WINDOW: 'invalid' }, 60_000],
+])('keeps the CV assistance rate window for %j', (env, expectedWindow) => {
+  const { createCVLimiters } = require('@librechat/api');
+  mockRateLimit.mockClear();
+  createCVLimiters({ env, limiterCache: jest.fn(), logViolation: jest.fn() });
+  expect(mockRateLimit.mock.calls[1][0].windowMs).toBe(expectedWindow);
+});
